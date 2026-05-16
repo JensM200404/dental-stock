@@ -8,9 +8,10 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
   logger.info(`→ ${req.method} ${req.path}`, {
     ip: req.ip,
     query: Object.keys(req.query).length ? req.query : undefined,
-    body: req.method !== "GET" && req.body && Object.keys(req.body).length
-      ? sanitizeBody(req.body)
-      : undefined,
+    body:
+      req.method !== "GET" && req.body && Object.keys(req.body).length
+        ? sanitizeBody(req.body)
+        : undefined,
   });
 
   // Log 3: Response outcome (fires when response finishes)

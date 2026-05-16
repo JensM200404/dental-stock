@@ -7,7 +7,13 @@ import { User, Mail, Phone, Shield, Plus, Minus, RefreshCw, Pencil, Lock } from 
 import Pagination from "../components/Pagination";
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export default function ProfilePage() {
@@ -17,7 +23,11 @@ export default function ProfilePage() {
   const [movPage, setMovPage] = useState(1);
   const [editOpen, setEditOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
-  const [form, setForm] = useState({ firstName: user?.firstName ?? "", lastName: user?.lastName ?? "", phone: user?.phone ?? "" });
+  const [form, setForm] = useState({
+    firstName: user?.firstName ?? "",
+    lastName: user?.lastName ?? "",
+    phone: user?.phone ?? "",
+  });
   const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "" });
   const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
@@ -34,26 +44,36 @@ export default function ProfilePage() {
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
-    setSaving(true); setErrorMsg(""); setSuccessMsg("");
+    setSaving(true);
+    setErrorMsg("");
+    setSuccessMsg("");
     try {
       await authApi.updateMe(form);
       await refreshUser();
       setSuccessMsg(t.profileUpdated);
       setEditOpen(false);
-    } catch (err: any) { setErrorMsg(err?.response?.data?.error ?? "Failed."); }
-    finally { setSaving(false); }
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.error ?? "Failed.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault();
-    setSaving(true); setErrorMsg(""); setSuccessMsg("");
+    setSaving(true);
+    setErrorMsg("");
+    setSuccessMsg("");
     try {
       await authApi.changePassword(pwForm.currentPassword, pwForm.newPassword);
       setSuccessMsg(t.passwordChanged);
       setPwOpen(false);
       setPwForm({ currentPassword: "", newPassword: "" });
-    } catch (err: any) { setErrorMsg(err?.response?.data?.error ?? "Failed."); }
-    finally { setSaving(false); }
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.error ?? "Failed.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const typeConfig = {
@@ -66,17 +86,35 @@ export default function ProfilePage() {
     <div className="max-w-3xl space-y-6">
       <h1 className="text-2xl font-semibold text-slate-900">{t.myProfile}</h1>
 
-      {successMsg && <p className="text-sm text-emerald-600 bg-emerald-50 px-4 py-2 rounded-xl">{successMsg}</p>}
-      {errorMsg && <p className="text-sm text-red-500 bg-red-50 px-4 py-2 rounded-xl">{errorMsg}</p>}
+      {successMsg && (
+        <p className="text-sm text-emerald-600 bg-emerald-50 px-4 py-2 rounded-xl">{successMsg}</p>
+      )}
+      {errorMsg && (
+        <p className="text-sm text-red-500 bg-red-50 px-4 py-2 rounded-xl">{errorMsg}</p>
+      )}
 
       <div className="card p-6">
         <div className="flex items-start justify-between mb-5">
           <h2 className="font-medium text-slate-900">{t.personalInfo}</h2>
           <div className="flex gap-2">
-            <button onClick={() => { setEditOpen(!editOpen); setPwOpen(false); setErrorMsg(""); }} className="btn-ghost">
+            <button
+              onClick={() => {
+                setEditOpen(!editOpen);
+                setPwOpen(false);
+                setErrorMsg("");
+              }}
+              className="btn-ghost"
+            >
               <Pencil size={14} /> {t.editProfile}
             </button>
-            <button onClick={() => { setPwOpen(!pwOpen); setEditOpen(false); setErrorMsg(""); }} className="btn-ghost">
+            <button
+              onClick={() => {
+                setPwOpen(!pwOpen);
+                setEditOpen(false);
+                setErrorMsg("");
+              }}
+              className="btn-ghost"
+            >
               <Lock size={14} /> {t.changePassword}
             </button>
           </div>
@@ -85,10 +123,18 @@ export default function ProfilePage() {
         {!editOpen && !pwOpen && (
           <div className="grid grid-cols-2 gap-4">
             {[
-              { icon: User, label: `${t.firstName} ${t.lastName}`, value: `${user?.firstName} ${user?.lastName}` },
+              {
+                icon: User,
+                label: `${t.firstName} ${t.lastName}`,
+                value: `${user?.firstName} ${user?.lastName}`,
+              },
               { icon: Mail, label: t.email, value: user?.email },
               { icon: Phone, label: t.phone, value: user?.phone ?? "—" },
-              { icon: Shield, label: t.roleLabel, value: user?.role === "admin" ? t.roleAdmin : t.roleUser },
+              {
+                icon: Shield,
+                label: t.roleLabel,
+                value: user?.role === "admin" ? t.roleAdmin : t.roleUser,
+              },
             ].map(({ icon: Icon, label, value }) => (
               <div key={label} className="flex items-center gap-3">
                 <div className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -108,20 +154,37 @@ export default function ProfilePage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="label">{t.firstName}</label>
-                <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} />
+                <input
+                  className="input"
+                  value={form.firstName}
+                  onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
+                />
               </div>
               <div>
                 <label className="label">{t.lastName}</label>
-                <input className="input" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} />
+                <input
+                  className="input"
+                  value={form.lastName}
+                  onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
+                />
               </div>
               <div className="col-span-2">
                 <label className="label">{t.phone}</label>
-                <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder={t.phonePlaceholder} />
+                <input
+                  className="input"
+                  value={form.phone}
+                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                  placeholder={t.phonePlaceholder}
+                />
               </div>
             </div>
             <div className="flex gap-2 justify-end">
-              <button type="button" onClick={() => setEditOpen(false)} className="btn-ghost">{t.cancel}</button>
-              <button type="submit" disabled={saving} className="btn-primary">{saving ? t.saving : t.save}</button>
+              <button type="button" onClick={() => setEditOpen(false)} className="btn-ghost">
+                {t.cancel}
+              </button>
+              <button type="submit" disabled={saving} className="btn-primary">
+                {saving ? t.saving : t.save}
+              </button>
             </div>
           </form>
         )}
@@ -130,16 +193,30 @@ export default function ProfilePage() {
           <form onSubmit={handleChangePassword} className="space-y-4">
             <div>
               <label className="label">{t.currentPassword}</label>
-              <input type="password" className="input" value={pwForm.currentPassword} onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))} />
+              <input
+                type="password"
+                className="input"
+                value={pwForm.currentPassword}
+                onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))}
+              />
             </div>
             <div>
               <label className="label">{t.newPassword}</label>
-              <input type="password" className="input" value={pwForm.newPassword} onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))} />
+              <input
+                type="password"
+                className="input"
+                value={pwForm.newPassword}
+                onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))}
+              />
               <p className="text-xs text-slate-400 mt-1">{t.passwordHint}</p>
             </div>
             <div className="flex gap-2 justify-end">
-              <button type="button" onClick={() => setPwOpen(false)} className="btn-ghost">{t.cancel}</button>
-              <button type="submit" disabled={saving} className="btn-primary">{saving ? t.saving : t.changePassword}</button>
+              <button type="button" onClick={() => setPwOpen(false)} className="btn-ghost">
+                {t.cancel}
+              </button>
+              <button type="submit" disabled={saving} className="btn-primary">
+                {saving ? t.saving : t.changePassword}
+              </button>
             </div>
           </form>
         )}
@@ -161,23 +238,33 @@ export default function ProfilePage() {
                 const Icon = config.icon;
                 return (
                   <li key={m.id} className="flex items-center gap-4 px-5 py-3.5">
-                    <div className={`w-7 h-7 rounded-lg ${config.bg} flex items-center justify-center flex-shrink-0`}>
+                    <div
+                      className={`w-7 h-7 rounded-lg ${config.bg} flex items-center justify-center flex-shrink-0`}
+                    >
                       <Icon size={13} className={config.color} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-slate-800">
-                        {config.label} {m.quantity} {m.productUnit} — <span className="text-slate-500">{m.productName}</span>
+                        {config.label} {m.quantity} {m.productUnit} —{" "}
+                        <span className="text-slate-500">{m.productName}</span>
                       </p>
                       {m.note && <p className="text-xs text-slate-400 truncate">{m.note}</p>}
                     </div>
-                    <p className="text-xs text-slate-400 flex-shrink-0">{formatDate(m.createdAt)}</p>
+                    <p className="text-xs text-slate-400 flex-shrink-0">
+                      {formatDate(m.createdAt)}
+                    </p>
                   </li>
                 );
               })}
             </ul>
             {movPagination && (
-              <Pagination page={movPagination.page} totalPages={movPagination.totalPages}
-                total={movPagination.total} limit={movPagination.limit} onPage={setMovPage} />
+              <Pagination
+                page={movPagination.page}
+                totalPages={movPagination.totalPages}
+                total={movPagination.total}
+                limit={movPagination.limit}
+                onPage={setMovPage}
+              />
             )}
           </>
         )}

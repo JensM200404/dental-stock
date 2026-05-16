@@ -41,7 +41,12 @@ router.get("/mine", async (req: AuthRequest, res: Response) => {
     logger.info(`Found ${rows.length} movements`, { userId: req.userId });
     res.json({
       data: rows,
-      pagination: { page, limit, total: Number(total), totalPages: Math.ceil(Number(total) / limit) },
+      pagination: {
+        page,
+        limit,
+        total: Number(total),
+        totalPages: Math.ceil(Number(total) / limit),
+      },
     });
   } catch (err) {
     logger.error("Failed to fetch movements", { error: String(err) });

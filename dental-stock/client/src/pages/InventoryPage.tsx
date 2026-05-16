@@ -63,17 +63,28 @@ export default function InventoryPage() {
       [t.quantity]: p.quantity,
       [t.unit]: p.unit,
       [t.minThreshold]: p.minQuantity,
-      [t.status]: p.quantity === 0 ? t.badgeOut : p.quantity <= p.minQuantity ? t.badgeLow : t.badgeOk,
+      [t.status]:
+        p.quantity === 0 ? t.badgeOut : p.quantity <= p.minQuantity ? t.badgeLow : t.badgeOk,
       [t.notes]: p.notes ?? "",
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
-    ws["!cols"] = [{ wch: 30 }, { wch: 20 }, { wch: 25 }, { wch: 10 }, { wch: 10 }, { wch: 15 }, { wch: 15 }, { wch: 30 }];
+    ws["!cols"] = [
+      { wch: 30 },
+      { wch: 20 },
+      { wch: 25 },
+      { wch: 10 },
+      { wch: 10 },
+      { wch: 15 },
+      { wch: 15 },
+      { wch: 30 },
+    ];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, t.inventory);
     XLSX.writeFile(wb, `dental-stock-${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  if (isLoading) return <div className="flex items-center justify-center h-64 text-slate-400">{t.loading}</div>;
+  if (isLoading)
+    return <div className="flex items-center justify-center h-64 text-slate-400">{t.loading}</div>;
 
   return (
     <div className="max-w-5xl space-y-5">
@@ -85,21 +96,51 @@ export default function InventoryPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <button onClick={handleExport} className="btn-ghost"><Download size={15} /> {t.exportExcel}</button>
-          <button onClick={() => setModalOpen(true)} className="btn-primary"><Plus size={15} /> {t.addProduct}</button>
+          <button onClick={handleExport} className="btn-ghost">
+            <Download size={15} /> {t.exportExcel}
+          </button>
+          <button onClick={() => setModalOpen(true)} className="btn-primary">
+            <Plus size={15} /> {t.addProduct}
+          </button>
         </div>
       </div>
 
       <div className="flex gap-3 items-center flex-wrap">
         <div className="relative flex-1 min-w-48 max-w-xs">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input className="input pl-8" placeholder={t.searchPlaceholder} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          <input
+            className="input pl-8"
+            placeholder={t.searchPlaceholder}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
         </div>
-        <select className="input w-auto" value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }}>
+        <select
+          className="input w-auto"
+          value={categoryFilter}
+          onChange={(e) => {
+            setCategoryFilter(e.target.value);
+            setPage(1);
+          }}
+        >
           <option value="All">{t.allCategories}</option>
-          {categories?.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+          {categories?.map((c) => (
+            <option key={c.id} value={c.name}>
+              {c.name}
+            </option>
+          ))}
         </select>
-        <select className="input w-auto" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+        <select
+          className="input w-auto"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
+        >
           <option value="All">{t.allStatuses}</option>
           <option value="ok">{t.statusOk}</option>
           <option value="low">{t.statusLow}</option>
@@ -118,31 +159,62 @@ export default function InventoryPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-left">
-                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">{t.product}</th>
-                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">{t.location}</th>
-                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">{t.category}</th>
-                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide text-right">{t.stock}</th>
-                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">{t.status}</th>
+                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">
+                    {t.product}
+                  </th>
+                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">
+                    {t.location}
+                  </th>
+                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">
+                    {t.category}
+                  </th>
+                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide text-right">
+                    {t.stock}
+                  </th>
+                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">
+                    {t.status}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((p) => {
                   const isLow = p.quantity <= p.minQuantity;
                   return (
-                    <tr key={p.id} onClick={() => navigate(`/inventory/${p.id}`)} className="hover:bg-slate-50 transition-colors cursor-pointer">
-                      <td className="px-5 py-3.5"><span className="font-medium text-slate-900">{p.name}</span></td>
+                    <tr
+                      key={p.id}
+                      onClick={() => navigate(`/inventory/${p.id}`)}
+                      className="hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
                       <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-1 text-slate-500"><MapPin size={12} /><span>{p.location}</span></div>
+                        <span className="font-medium text-slate-900">{p.name}</span>
                       </td>
-                      <td className="px-5 py-3.5"><span className="badge-cat">{p.category}</span></td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-1 text-slate-500">
+                          <MapPin size={12} />
+                          <span>{p.location}</span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span className="badge-cat">{p.category}</span>
+                      </td>
                       <td className="px-5 py-3.5 text-right">
-                        <span className={`font-medium ${isLow ? "text-red-500" : "text-slate-900"}`}>{p.quantity} {p.unit}</span>
-                        {isLow && <AlertTriangle size={12} className="inline ml-1 text-amber-400" />}
+                        <span
+                          className={`font-medium ${isLow ? "text-red-500" : "text-slate-900"}`}
+                        >
+                          {p.quantity} {p.unit}
+                        </span>
+                        {isLow && (
+                          <AlertTriangle size={12} className="inline ml-1 text-amber-400" />
+                        )}
                       </td>
                       <td className="px-5 py-3.5">
-                        {p.quantity === 0 ? <span className="badge-low">{t.badgeOut}</span>
-                          : isLow ? <span className="badge-low">{t.badgeLow}</span>
-                          : <span className="badge-ok">{t.badgeOk}</span>}
+                        {p.quantity === 0 ? (
+                          <span className="badge-low">{t.badgeOut}</span>
+                        ) : isLow ? (
+                          <span className="badge-low">{t.badgeLow}</span>
+                        ) : (
+                          <span className="badge-ok">{t.badgeOk}</span>
+                        )}
                       </td>
                     </tr>
                   );

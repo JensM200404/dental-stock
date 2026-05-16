@@ -26,7 +26,14 @@ function ProtectedRoutes() {
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/inventory/:id" element={<ProductDetailPage />} />
         <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/admin/users" element={<AdminRoute><AdminUsersPage /></AdminRoute>} />
+        <Route
+          path="/admin/users"
+          element={
+            <AdminRoute>
+              <AdminUsersPage />
+            </AdminRoute>
+          }
+        />
       </Route>
     </Routes>
   );

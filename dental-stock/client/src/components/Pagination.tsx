@@ -43,7 +43,10 @@ export default function Pagination({ page, totalPages, total, limit, onPage }: P
 
         {pages.map((p, i) =>
           p === "..." ? (
-            <span key={`ellipsis-${i}`} className="w-7 h-7 flex items-center justify-center text-xs text-slate-400">
+            <span
+              key={`ellipsis-${i}`}
+              className="w-7 h-7 flex items-center justify-center text-xs text-slate-400"
+            >
               …
             </span>
           ) : (
@@ -51,9 +54,7 @@ export default function Pagination({ page, totalPages, total, limit, onPage }: P
               key={p}
               onClick={() => onPage(p)}
               className={`w-7 h-7 flex items-center justify-center rounded-lg text-xs font-medium transition-colors ${
-                p === page
-                  ? "bg-sky-500 text-white"
-                  : "text-slate-600 hover:bg-slate-200"
+                p === page ? "bg-sky-500 text-white" : "text-slate-600 hover:bg-slate-200"
               }`}
             >
               {p}

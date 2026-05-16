@@ -21,7 +21,13 @@ export default function Layout() {
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 bg-sky-500 rounded-xl flex items-center justify-center">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="text-white">
-                <path d="M12 2C8 2 6 5 6 8c0 2 .5 3.5 1.5 5L9 20h6l1.5-7C17.5 11.5 18 10 18 8c0-3-2-6-6-6z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+                <path
+                  d="M12 2C8 2 6 5 6 8c0 2 .5 3.5 1.5 5L9 20h6l1.5-7C17.5 11.5 18 10 18 8c0-3-2-6-6-6z"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
             </div>
             <div>
@@ -39,7 +45,9 @@ export default function Layout() {
               end={to === "/"}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-                  isActive ? "bg-sky-50 text-sky-600" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  isActive
+                    ? "bg-sky-50 text-sky-600"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                 }`
               }
             >
@@ -53,7 +61,9 @@ export default function Layout() {
           {/* User info */}
           {user && (
             <div className="px-3 py-2 mb-1">
-              <p className="text-xs font-medium text-slate-900 truncate">{user.firstName} {user.lastName}</p>
+              <p className="text-xs font-medium text-slate-900 truncate">
+                {user.firstName} {user.lastName}
+              </p>
               <p className="text-xs text-slate-400 truncate">{user.email}</p>
             </div>
           )}

@@ -35,10 +35,10 @@ router.get("/", async (req: AuthRequest, res: Response) => {
         pinned: sql<boolean>`CASE WHEN ${userPins.userId} IS NOT NULL THEN true ELSE false END`,
       })
       .from(products)
-      .leftJoin(userPins, and(
-        eq(userPins.productId, products.id),
-        eq(userPins.userId, req.userId!)
-      ))
+      .leftJoin(
+        userPins,
+        and(eq(userPins.productId, products.id), eq(userPins.userId, req.userId!))
+      )
       .orderBy(products.name)
       .limit(limit)
       .offset(offset);
@@ -78,10 +78,10 @@ router.get("/all", async (req: AuthRequest, res: Response) => {
         pinned: sql<boolean>`CASE WHEN ${userPins.userId} IS NOT NULL THEN true ELSE false END`,
       })
       .from(products)
-      .leftJoin(userPins, and(
-        eq(userPins.productId, products.id),
-        eq(userPins.userId, req.userId!)
-      ))
+      .leftJoin(
+        userPins,
+        and(eq(userPins.productId, products.id), eq(userPins.userId, req.userId!))
+      )
       .orderBy(products.name);
 
     logger.info(`Found ${rows.length} products total`);
@@ -113,10 +113,10 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
         pinned: sql<boolean>`CASE WHEN ${userPins.userId} IS NOT NULL THEN true ELSE false END`,
       })
       .from(products)
-      .leftJoin(userPins, and(
-        eq(userPins.productId, products.id),
-        eq(userPins.userId, req.userId!)
-      ))
+      .leftJoin(
+        userPins,
+        and(eq(userPins.productId, products.id), eq(userPins.userId, req.userId!))
+      )
       .where(eq(products.id, id));
 
     if (!row) {
@@ -189,8 +189,15 @@ router.put("/:id", async (req: Request, res: Response) => {
     const id = parseInt(req.params.id);
     const data = req.body as Partial<NewProduct>;
     logger.info(`Updating product`, { id, fields: Object.keys(data) });
-    const [updated] = await db.update(products).set({ ...data, updatedAt: new Date() }).where(eq(products.id, id)).returning();
-    if (!updated) { res.status(404).json({ error: "Product not found" }); return; }
+    const [updated] = await db
+      .update(products)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(products.id, id))
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
     logger.info(`Product updated`, { id, name: updated.name });
     res.json(updated);
   } catch (err) {
@@ -215,19 +222,36 @@ router.delete("/:id", async (req: Request, res: Response) => {
 router.post("/:id/adjust", async (req: AuthRequest, res: Response) => {
   try {
     const id = parseInt(req.params.id);
-    const { type, quantity, note } = req.body as { type: "restock" | "use" | "adjustment"; quantity: number; note?: string };
+    const { type, quantity, note } = req.body as {
+      type: "restock" | "use" | "adjustment";
+      quantity: number;
+      note?: string;
+    };
     logger.info(`Adjusting stock`, { id, type, quantity, userId: req.userId });
     const [product] = await db.select().from(products).where(eq(products.id, id));
-    if (!product) { res.status(404).json({ error: "Product not found" }); return; }
+    if (!product) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
 
     let newQuantity: number;
     if (type === "restock") newQuantity = product.quantity + quantity;
     else if (type === "use") newQuantity = Math.max(0, product.quantity - quantity);
     else newQuantity = quantity;
 
-    logger.info(`Stock change`, { product: product.name, before: product.quantity, after: newQuantity });
-    const [updated] = await db.update(products).set({ quantity: newQuantity, updatedAt: new Date() }).where(eq(products.id, id)).returning();
-    await db.insert(stockMovements).values({ productId: id, userId: req.userId ?? null, type, quantity, note: note ?? null });
+    logger.info(`Stock change`, {
+      product: product.name,
+      before: product.quantity,
+      after: newQuantity,
+    });
+    const [updated] = await db
+      .update(products)
+      .set({ quantity: newQuantity, updatedAt: new Date() })
+      .where(eq(products.id, id))
+      .returning();
+    await db
+      .insert(stockMovements)
+      .values({ productId: id, userId: req.userId ?? null, type, quantity, note: note ?? null });
     res.json(updated);
   } catch (err) {
     logger.error("Failed to adjust stock", { id: req.params.id, error: String(err) });
@@ -242,11 +266,15 @@ router.patch("/:id/pin", async (req: AuthRequest, res: Response) => {
     const userId = req.userId!;
     logger.info(`Toggling pin`, { productId, userId });
 
-    const [existing] = await db.select().from(userPins)
+    const [existing] = await db
+      .select()
+      .from(userPins)
       .where(and(eq(userPins.productId, productId), eq(userPins.userId, userId)));
 
     if (existing) {
-      await db.delete(userPins).where(and(eq(userPins.productId, productId), eq(userPins.userId, userId)));
+      await db
+        .delete(userPins)
+        .where(and(eq(userPins.productId, productId), eq(userPins.userId, userId)));
       logger.info(`Pin removed`, { productId, userId });
     } else {
       await db.insert(userPins).values({ productId, userId });

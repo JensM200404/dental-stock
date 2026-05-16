@@ -14,7 +14,10 @@ export function authMiddleware(req: AuthRequest, res: Response, next: NextFuncti
   }
   const token = authHeader.slice(7);
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET!) as { userId: number; role: "admin" | "user" };
+    const payload = jwt.verify(token, process.env.JWT_SECRET!) as {
+      userId: number;
+      role: "admin" | "user";
+    };
     req.userId = payload.userId;
     req.userRole = payload.role;
     next();

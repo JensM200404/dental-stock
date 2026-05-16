@@ -87,8 +87,13 @@ export interface Category {
 }
 
 export const authApi = {
-  register: (data: { firstName: string; lastName: string; email: string; phone?: string; password: string }) =>
-    api.post<{ token: string; user: User }>("/auth/register", data),
+  register: (data: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone?: string;
+    password: string;
+  }) => api.post<{ token: string; user: User }>("/auth/register", data),
   login: (email: string, password: string) =>
     api.post<{ token: string; user: User }>("/auth/login", { email, password }),
   me: () => api.get<User>("/auth/me"),
@@ -103,15 +108,18 @@ export const productsApi = {
     api.get<Paginated<Product>>(`/products?page=${page}&limit=${limit}`),
   listAll: () => api.get<Product[]>("/products/all"),
   get: (id: number, page = 1) =>
-    api.get<{ product: Product; movements: StockMovement[]; movementsPagination: Pagination }>(`/products/${id}?page=${page}`),
+    api.get<{ product: Product; movements: StockMovement[]; movementsPagination: Pagination }>(
+      `/products/${id}?page=${page}`
+    ),
   create: (data: Omit<Product, "id" | "createdAt" | "updatedAt">) =>
     api.post<Product>("/products", data),
-  update: (id: number, data: Partial<Product>) =>
-    api.put<Product>(`/products/${id}`, data),
+  update: (id: number, data: Partial<Product>) => api.put<Product>(`/products/${id}`, data),
   delete: (id: number) => api.delete(`/products/${id}`),
   pin: (id: number) => api.patch<{ pinned: boolean }>(`/products/${id}/pin`, {}),
-  adjust: (id: number, payload: { type: "restock" | "use" | "adjustment"; quantity: number; note?: string }) =>
-    api.post<Product>(`/products/${id}/adjust`, payload),
+  adjust: (
+    id: number,
+    payload: { type: "restock" | "use" | "adjustment"; quantity: number; note?: string }
+  ) => api.post<Product>(`/products/${id}/adjust`, payload),
 };
 
 export const categoriesApi = {

@@ -9,7 +9,13 @@ import AdjustModal from "../components/AdjustModal";
 import Pagination from "../components/Pagination";
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export default function ProductDetailPage() {
@@ -77,14 +83,18 @@ export default function ProductDetailPage() {
     adjustment: { label: t.adjusted, color: "text-sky-600", bg: "bg-sky-50", icon: RefreshCw },
   };
 
-  if (isLoading) return <div className="flex items-center justify-center h-64 text-slate-400">{t.loading}</div>;
+  if (isLoading)
+    return <div className="flex items-center justify-center h-64 text-slate-400">{t.loading}</div>;
   if (!product) return <div className="text-slate-500">Product not found.</div>;
 
   const isLow = product.quantity <= product.minQuantity;
 
   return (
     <div className="max-w-3xl space-y-6">
-      <Link to="/inventory" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700 transition-colors">
+      <Link
+        to="/inventory"
+        className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700 transition-colors"
+      >
         <ArrowLeft size={14} /> {t.backToInventory}
       </Link>
 
@@ -97,20 +107,34 @@ export default function ProductDetailPage() {
             </div>
             <div className="flex items-center gap-3 mt-2">
               <span className="badge-cat">{product.category}</span>
-              <div className="flex items-center gap-1 text-slate-400 text-xs"><MapPin size={11} /><span>{product.location}</span></div>
+              <div className="flex items-center gap-1 text-slate-400 text-xs">
+                <MapPin size={11} />
+                <span>{product.location}</span>
+              </div>
             </div>
           </div>
           <div className="flex gap-2 flex-wrap justify-end">
-            <button onClick={handlePin} disabled={pinLoading}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium border transition-colors ${product.pinned ? "bg-sky-50 border-sky-200 text-sky-600 hover:bg-sky-100" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+            <button
+              onClick={handlePin}
+              disabled={pinLoading}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium border transition-colors ${product.pinned ? "bg-sky-50 border-sky-200 text-sky-600 hover:bg-sky-100" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            >
               <Pin size={14} className={product.pinned ? "fill-current" : ""} />
               {product.pinned ? t.unpin : t.pin}
             </button>
-            <button onClick={() => setEditOpen(true)} className="btn-ghost"><Pencil size={14} /> {t.edit}</button>
-            <button onClick={handleDelete} className="btn-danger"><Trash2 size={14} /> {t.delete}</button>
+            <button onClick={() => setEditOpen(true)} className="btn-ghost">
+              <Pencil size={14} /> {t.edit}
+            </button>
+            <button onClick={handleDelete} className="btn-danger">
+              <Trash2 size={14} /> {t.delete}
+            </button>
           </div>
         </div>
-        {product.notes && <p className="text-sm text-slate-500 mt-4 bg-slate-50 px-3 py-2 rounded-lg">{product.notes}</p>}
+        {product.notes && (
+          <p className="text-sm text-slate-500 mt-4 bg-slate-50 px-3 py-2 rounded-lg">
+            {product.notes}
+          </p>
+        )}
       </div>
 
       <div className="card p-6">
@@ -118,18 +142,32 @@ export default function ProductDetailPage() {
           <div>
             <p className="text-sm text-slate-500 font-medium mb-1">{t.stock}</p>
             <div className="flex items-end gap-2">
-              <span className={`text-4xl font-bold ${isLow ? "text-red-500" : "text-slate-900"}`}>{product.quantity}</span>
+              <span className={`text-4xl font-bold ${isLow ? "text-red-500" : "text-slate-900"}`}>
+                {product.quantity}
+              </span>
               <span className="text-slate-400 mb-1">{product.unit}</span>
             </div>
-            <p className="text-xs text-slate-400 mt-1">{t.minThresholdLabel(product.minQuantity, product.unit)}</p>
-            {isLow && <p className="text-xs text-red-500 mt-1 font-medium">⚠ {product.quantity === 0 ? t.outOfStockLabel : t.belowThreshold}</p>}
+            <p className="text-xs text-slate-400 mt-1">
+              {t.minThresholdLabel(product.minQuantity, product.unit)}
+            </p>
+            {isLow && (
+              <p className="text-xs text-red-500 mt-1 font-medium">
+                ⚠ {product.quantity === 0 ? t.outOfStockLabel : t.belowThreshold}
+              </p>
+            )}
           </div>
-          <button onClick={() => setAdjustOpen(true)} className="btn-primary"><Plus size={15} /> {t.adjustStock}</button>
+          <button onClick={() => setAdjustOpen(true)} className="btn-primary">
+            <Plus size={15} /> {t.adjustStock}
+          </button>
         </div>
         <div className="mt-4">
           <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-            <div className={`h-full rounded-full transition-all ${isLow ? "bg-red-400" : "bg-emerald-400"}`}
-              style={{ width: `${Math.min(100, (product.quantity / Math.max(product.minQuantity * 2, 1)) * 100)}%` }} />
+            <div
+              className={`h-full rounded-full transition-all ${isLow ? "bg-red-400" : "bg-emerald-400"}`}
+              style={{
+                width: `${Math.min(100, (product.quantity / Math.max(product.minQuantity * 2, 1)) * 100)}%`,
+              }}
+            />
           </div>
         </div>
       </div>
@@ -150,7 +188,9 @@ export default function ProductDetailPage() {
                 const userName = m.userName ? `${m.userName} ${m.userLastName ?? ""}`.trim() : null;
                 return (
                   <li key={m.id} className="flex items-center gap-4 px-5 py-3.5">
-                    <div className={`w-7 h-7 rounded-lg ${config.bg} flex items-center justify-center flex-shrink-0`}>
+                    <div
+                      className={`w-7 h-7 rounded-lg ${config.bg} flex items-center justify-center flex-shrink-0`}
+                    >
                       <Icon size={13} className={config.color} />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -164,22 +204,38 @@ export default function ProductDetailPage() {
                       </p>
                       {m.note && <p className="text-xs text-slate-400 truncate">{m.note}</p>}
                     </div>
-                    <p className="text-xs text-slate-400 flex-shrink-0">{formatDate(m.createdAt)}</p>
+                    <p className="text-xs text-slate-400 flex-shrink-0">
+                      {formatDate(m.createdAt)}
+                    </p>
                   </li>
                 );
               })}
             </ul>
             {movPagination && (
-              <Pagination page={movPagination.page} totalPages={movPagination.totalPages}
-                total={movPagination.total} limit={movPagination.limit}
-                onPage={(p) => setMovPage(p)} />
+              <Pagination
+                page={movPagination.page}
+                totalPages={movPagination.totalPages}
+                total={movPagination.total}
+                limit={movPagination.limit}
+                onPage={(p) => setMovPage(p)}
+              />
             )}
           </>
         )}
       </div>
 
-      <ProductModal open={editOpen} onClose={() => setEditOpen(false)} onSave={handleUpdate} initial={product} />
-      <AdjustModal open={adjustOpen} product={product} onClose={() => setAdjustOpen(false)} onAdjust={handleAdjust} />
+      <ProductModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        onSave={handleUpdate}
+        initial={product}
+      />
+      <AdjustModal
+        open={adjustOpen}
+        product={product}
+        onClose={() => setAdjustOpen(false)}
+        onAdjust={handleAdjust}
+      />
     </div>
   );
 }

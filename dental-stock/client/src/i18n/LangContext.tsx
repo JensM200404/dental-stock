@@ -10,9 +10,7 @@ interface LangContextType {
 const LangContext = createContext<LangContextType | null>(null);
 
 export function LangProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(
-    () => (localStorage.getItem("lang") as Lang) ?? "en"
-  );
+  const [lang, setLangState] = useState<Lang>(() => (localStorage.getItem("lang") as Lang) ?? "en");
 
   const setLang = (l: Lang) => {
     localStorage.setItem("lang", l);

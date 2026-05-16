@@ -19,8 +19,11 @@ function generateToken(userId: number, role: "admin" | "user") {
 router.post("/register", async (req: Request, res: Response) => {
   try {
     const { firstName, lastName, email, phone, password } = req.body as {
-      firstName?: string; lastName?: string; email?: string;
-      phone?: string; password?: string;
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+      phone?: string;
+      password?: string;
     };
 
     logger.info("Register attempt", { email });
@@ -31,7 +34,12 @@ router.post("/register", async (req: Request, res: Response) => {
     }
 
     if (!PASSWORD_REGEX.test(password)) {
-      res.status(400).json({ error: "Password must be at least 8 characters and include an uppercase letter, a number, and a special character." });
+      res
+        .status(400)
+        .json({
+          error:
+            "Password must be at least 8 characters and include an uppercase letter, a number, and a special character.",
+        });
       return;
     }
 
@@ -40,14 +48,17 @@ router.post("/register", async (req: Request, res: Response) => {
     const role = userCount === 0 ? "admin" : "user";
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const [created] = await db.insert(users).values({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      email: email.trim().toLowerCase(),
-      phone: phone?.trim() || null,
-      passwordHash,
-      role,
-    }).returning();
+    const [created] = await db
+      .insert(users)
+      .values({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim().toLowerCase(),
+        phone: phone?.trim() || null,
+        passwordHash,
+        role,
+      })
+      .returning();
 
     logger.info("User registered", { id: created.id, email: created.email, role });
     const token = generateToken(created.id, created.role);
@@ -101,7 +112,10 @@ router.post("/login", async (req: Request, res: Response) => {
 router.get("/me", authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
     const [user] = await db.select().from(users).where(eq(users.id, req.userId!));
-    if (!user) { res.status(404).json({ error: "User not found." }); return; }
+    if (!user) {
+      res.status(404).json({ error: "User not found." });
+      return;
+    }
     logger.info("Fetched current user", { id: user.id });
     res.json(sanitize(user));
   } catch (err) {
@@ -114,11 +128,19 @@ router.get("/me", authMiddleware, async (req: AuthRequest, res: Response) => {
 router.put("/me", authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
     const { firstName, lastName, phone } = req.body as {
-      firstName?: string; lastName?: string; phone?: string;
+      firstName?: string;
+      lastName?: string;
+      phone?: string;
     };
     logger.info("Update profile", { id: req.userId });
-    const [updated] = await db.update(users)
-      .set({ firstName: firstName?.trim(), lastName: lastName?.trim(), phone: phone?.trim() || null, updatedAt: new Date() })
+    const [updated] = await db
+      .update(users)
+      .set({
+        firstName: firstName?.trim(),
+        lastName: lastName?.trim(),
+        phone: phone?.trim() || null,
+        updatedAt: new Date(),
+      })
       .where(eq(users.id, req.userId!))
       .returning();
     res.json(sanitize(updated));
@@ -131,16 +153,30 @@ router.put("/me", authMiddleware, async (req: AuthRequest, res: Response) => {
 // PUT /api/auth/me/password
 router.put("/me/password", authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
-    const { currentPassword, newPassword } = req.body as { currentPassword?: string; newPassword?: string };
+    const { currentPassword, newPassword } = req.body as {
+      currentPassword?: string;
+      newPassword?: string;
+    };
     const [user] = await db.select().from(users).where(eq(users.id, req.userId!));
     const valid = await bcrypt.compare(currentPassword ?? "", user.passwordHash);
-    if (!valid) { res.status(401).json({ error: "Current password is incorrect." }); return; }
+    if (!valid) {
+      res.status(401).json({ error: "Current password is incorrect." });
+      return;
+    }
     if (!PASSWORD_REGEX.test(newPassword ?? "")) {
-      res.status(400).json({ error: "New password must be at least 8 characters and include an uppercase letter, a number, and a special character." });
+      res
+        .status(400)
+        .json({
+          error:
+            "New password must be at least 8 characters and include an uppercase letter, a number, and a special character.",
+        });
       return;
     }
     const passwordHash = await bcrypt.hash(newPassword!, 12);
-    await db.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, req.userId!));
+    await db
+      .update(users)
+      .set({ passwordHash, updatedAt: new Date() })
+      .where(eq(users.id, req.userId!));
     logger.info("Password changed", { id: req.userId });
     res.json({ success: true });
   } catch (err) {

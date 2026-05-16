@@ -1,4 +1,14 @@
-import { pgTable, serial, varchar, integer, text, timestamp, pgEnum, boolean, primaryKey } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  serial,
+  varchar,
+  integer,
+  text,
+  timestamp,
+  pgEnum,
+  boolean,
+  primaryKey,
+} from "drizzle-orm/pg-core";
 
 export const movementTypeEnum = pgEnum("movement_type", ["restock", "use", "adjustment"]);
 export const userRoleEnum = pgEnum("user_role", ["admin", "user"]);
@@ -34,17 +44,27 @@ export const products = pgTable("products", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
-export const userPins = pgTable("user_pins", {
-  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  productId: integer("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-}, (t) => ({
-  pk: primaryKey({ columns: [t.userId, t.productId] }),
-}));
+export const userPins = pgTable(
+  "user_pins",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.userId, t.productId] }),
+  })
+);
 
 export const stockMovements = pgTable("stock_movements", {
   id: serial("id").primaryKey(),
-  productId: integer("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+  productId: integer("product_id")
+    .notNull()
+    .references(() => products.id, { onDelete: "cascade" }),
   userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
   type: movementTypeEnum("type").notNull(),
   quantity: integer("quantity").notNull(),
