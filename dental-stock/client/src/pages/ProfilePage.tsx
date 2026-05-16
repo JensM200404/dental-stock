@@ -1,8 +1,10 @@
-import { useEffect, useState, FormEvent } from "react";
-import { authApi, movementsApi, type MyMovement } from "../api";
+import { useState, FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { authApi, movementsApi } from "../api";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
 import { User, Mail, Phone, Shield, Plus, Minus, RefreshCw, Pencil, Lock } from "lucide-react";
+import Pagination from "../components/Pagination";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -11,8 +13,8 @@ function formatDate(iso: string) {
 export default function ProfilePage() {
   const { user, refreshUser } = useAuth();
   const { t } = useLang();
-  const [movements, setMovements] = useState<MyMovement[]>([]);
-  const [loadingMov, setLoadingMov] = useState(true);
+  const queryClient = useQueryClient();
+  const [movPage, setMovPage] = useState(1);
   const [editOpen, setEditOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const [form, setForm] = useState({ firstName: user?.firstName ?? "", lastName: user?.lastName ?? "", phone: user?.phone ?? "" });
@@ -21,13 +23,14 @@ export default function ProfilePage() {
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
-  useEffect(() => {
-    movementsApi.mine().then((r) => { setMovements(r.data); setLoadingMov(false); });
-  }, []);
+  const { data: movData, isLoading: movLoading } = useQuery({
+    queryKey: ["my-movements", movPage],
+    queryFn: () => movementsApi.mine(movPage),
+    select: (res) => res.data,
+  });
 
-  useEffect(() => {
-    if (user) setForm({ firstName: user.firstName, lastName: user.lastName, phone: user.phone ?? "" });
-  }, [user]);
+  const movements = movData?.data ?? [];
+  const movPagination = movData?.pagination;
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
@@ -61,14 +64,11 @@ export default function ProfilePage() {
 
   return (
     <div className="max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">{t.myProfile}</h1>
-      </div>
+      <h1 className="text-2xl font-semibold text-slate-900">{t.myProfile}</h1>
 
       {successMsg && <p className="text-sm text-emerald-600 bg-emerald-50 px-4 py-2 rounded-xl">{successMsg}</p>}
       {errorMsg && <p className="text-sm text-red-500 bg-red-50 px-4 py-2 rounded-xl">{errorMsg}</p>}
 
-      {/* Profile card */}
       <div className="card p-6">
         <div className="flex items-start justify-between mb-5">
           <h2 className="font-medium text-slate-900">{t.personalInfo}</h2>
@@ -84,45 +84,22 @@ export default function ProfilePage() {
 
         {!editOpen && !pwOpen && (
           <div className="grid grid-cols-2 gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                <User size={14} className="text-slate-500" />
+            {[
+              { icon: User, label: `${t.firstName} ${t.lastName}`, value: `${user?.firstName} ${user?.lastName}` },
+              { icon: Mail, label: t.email, value: user?.email },
+              { icon: Phone, label: t.phone, value: user?.phone ?? "—" },
+              { icon: Shield, label: t.roleLabel, value: user?.role === "admin" ? t.roleAdmin : t.roleUser },
+            ].map(({ icon: Icon, label, value }) => (
+              <div key={label} className="flex items-center gap-3">
+                <div className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                  <Icon size={14} className="text-slate-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-400">{label}</p>
+                  <p className="text-sm font-medium text-slate-900">{value}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-slate-400">{t.firstName} {t.lastName}</p>
-                <p className="text-sm font-medium text-slate-900">{user?.firstName} {user?.lastName}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                <Mail size={14} className="text-slate-500" />
-              </div>
-              <div>
-                <p className="text-xs text-slate-400">{t.email}</p>
-                <p className="text-sm font-medium text-slate-900">{user?.email}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                <Phone size={14} className="text-slate-500" />
-              </div>
-              <div>
-                <p className="text-xs text-slate-400">{t.phone}</p>
-                <p className="text-sm font-medium text-slate-900">{user?.phone ?? "—"}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                <Shield size={14} className="text-slate-500" />
-              </div>
-              <div>
-                <p className="text-xs text-slate-400">{t.roleLabel}</p>
-                <p className="text-sm font-medium text-slate-900">
-                  {user?.role === "admin" ? t.roleAdmin : t.roleUser}
-                  {user?.role === "admin" && <span className="ml-2 badge-cat bg-sky-50 text-sky-600">admin</span>}
-                </p>
-              </div>
-            </div>
+            ))}
           </div>
         )}
 
@@ -168,34 +145,41 @@ export default function ProfilePage() {
         )}
       </div>
 
-      {/* Movement history */}
       <div className="card overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100">
           <h2 className="font-medium text-slate-900">{t.myMovements}</h2>
         </div>
-        {loadingMov ? (
+        {movLoading ? (
           <p className="px-5 py-8 text-center text-slate-400 text-sm">{t.loading}</p>
         ) : movements.length === 0 ? (
           <p className="px-5 py-8 text-center text-slate-400 text-sm">{t.noMyMovements}</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {movements.map((m) => {
-              const config = typeConfig[m.type];
-              const Icon = config.icon;
-              return (
-                <li key={m.id} className="flex items-center gap-4 px-5 py-3.5">
-                  <div className={`w-7 h-7 rounded-lg ${config.bg} flex items-center justify-center flex-shrink-0`}>
-                    <Icon size={13} className={config.color} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-slate-800">{config.label} {m.quantity} {m.productUnit} — <span className="text-slate-500">{m.productName}</span></p>
-                    {m.note && <p className="text-xs text-slate-400 truncate">{m.note}</p>}
-                  </div>
-                  <p className="text-xs text-slate-400 flex-shrink-0">{formatDate(m.createdAt)}</p>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <ul className="divide-y divide-slate-100">
+              {movements.map((m) => {
+                const config = typeConfig[m.type];
+                const Icon = config.icon;
+                return (
+                  <li key={m.id} className="flex items-center gap-4 px-5 py-3.5">
+                    <div className={`w-7 h-7 rounded-lg ${config.bg} flex items-center justify-center flex-shrink-0`}>
+                      <Icon size={13} className={config.color} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-800">
+                        {config.label} {m.quantity} {m.productUnit} — <span className="text-slate-500">{m.productName}</span>
+                      </p>
+                      {m.note && <p className="text-xs text-slate-400 truncate">{m.note}</p>}
+                    </div>
+                    <p className="text-xs text-slate-400 flex-shrink-0">{formatDate(m.createdAt)}</p>
+                  </li>
+                );
+              })}
+            </ul>
+            {movPagination && (
+              <Pagination page={movPagination.page} totalPages={movPagination.totalPages}
+                total={movPagination.total} limit={movPagination.limit} onPage={setMovPage} />
+            )}
+          </>
         )}
       </div>
     </div>

@@ -1,16 +1,25 @@
 import { Router, Response } from "express";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, count } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { stockMovements, products, users } from "../db/schema.js";
+import { stockMovements, products } from "../db/schema.js";
 import { logger } from "../logger.js";
 import { AuthRequest } from "../middleware/auth.js";
 
 const router = Router();
 
-// GET /api/movements/mine — movements by logged-in user
 router.get("/mine", async (req: AuthRequest, res: Response) => {
   try {
-    logger.info("Fetching movements for user", { userId: req.userId });
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = 10;
+    const offset = (page - 1) * limit;
+
+    logger.info("Fetching movements for user", { userId: req.userId, page });
+
+    const [{ value: total }] = await db
+      .select({ value: count() })
+      .from(stockMovements)
+      .where(eq(stockMovements.userId, req.userId!));
+
     const rows = await db
       .select({
         id: stockMovements.id,
@@ -26,11 +35,16 @@ router.get("/mine", async (req: AuthRequest, res: Response) => {
       .innerJoin(products, eq(stockMovements.productId, products.id))
       .where(eq(stockMovements.userId, req.userId!))
       .orderBy(desc(stockMovements.createdAt))
-      .limit(100);
-    logger.info(`Found ${rows.length} movements for user`, { userId: req.userId });
-    res.json(rows);
+      .limit(limit)
+      .offset(offset);
+
+    logger.info(`Found ${rows.length} movements`, { userId: req.userId });
+    res.json({
+      data: rows,
+      pagination: { page, limit, total: Number(total), totalPages: Math.ceil(Number(total) / limit) },
+    });
   } catch (err) {
-    logger.error("Failed to fetch user movements", { error: String(err) });
+    logger.error("Failed to fetch movements", { error: String(err) });
     res.status(500).json({ error: "Failed to fetch movements." });
   }
 });

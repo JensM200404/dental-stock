@@ -1,8 +1,6 @@
 import axios from "axios";
 
-export const api = axios.create({
-  baseURL: "http://localhost:3001/api",
-});
+export const api = axios.create({ baseURL: "http://localhost:3001/api" });
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
@@ -21,6 +19,18 @@ api.interceptors.response.use(
     return Promise.reject(err);
   }
 );
+
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface Paginated<T> {
+  data: T[];
+  pagination: Pagination;
+}
 
 export interface User {
   id: number;
@@ -89,12 +99,17 @@ export const authApi = {
 };
 
 export const productsApi = {
-  list: () => api.get<Product[]>("/products"),
-  get: (id: number) => api.get<{ product: Product; movements: StockMovement[] }>(`/products/${id}`),
-  create: (data: Omit<Product, "id" | "createdAt" | "updatedAt">) => api.post<Product>("/products", data),
-  update: (id: number, data: Partial<Product>) => api.put<Product>(`/products/${id}`, data),
+  list: (page = 1, limit = 10) =>
+    api.get<Paginated<Product>>(`/products?page=${page}&limit=${limit}`),
+  listAll: () => api.get<Product[]>("/products/all"),
+  get: (id: number, page = 1) =>
+    api.get<{ product: Product; movements: StockMovement[]; movementsPagination: Pagination }>(`/products/${id}?page=${page}`),
+  create: (data: Omit<Product, "id" | "createdAt" | "updatedAt">) =>
+    api.post<Product>("/products", data),
+  update: (id: number, data: Partial<Product>) =>
+    api.put<Product>(`/products/${id}`, data),
   delete: (id: number) => api.delete(`/products/${id}`),
-  pin: (id: number) => api.patch<Product>(`/products/${id}/pin`, {}),
+  pin: (id: number) => api.patch<{ pinned: boolean }>(`/products/${id}/pin`, {}),
   adjust: (id: number, payload: { type: "restock" | "use" | "adjustment"; quantity: number; note?: string }) =>
     api.post<Product>(`/products/${id}/adjust`, payload),
 };
@@ -106,11 +121,12 @@ export const categoriesApi = {
 };
 
 export const movementsApi = {
-  mine: () => api.get<MyMovement[]>("/movements/mine"),
+  mine: (page = 1) => api.get<Paginated<MyMovement>>(`/movements/mine?page=${page}`),
 };
 
 export const adminApi = {
-  users: () => api.get<User[]>("/admin/users"),
-  changeRole: (id: number, role: "admin" | "user") => api.patch<User>(`/admin/users/${id}/role`, { role }),
+  users: (page = 1) => api.get<Paginated<User>>(`/admin/users?page=${page}`),
+  changeRole: (id: number, role: "admin" | "user") =>
+    api.patch<User>(`/admin/users/${id}/role`, { role }),
   deleteUser: (id: number) => api.delete(`/admin/users/${id}`),
 };

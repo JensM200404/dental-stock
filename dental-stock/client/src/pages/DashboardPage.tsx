@@ -1,29 +1,27 @@
-import { useEffect, useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { productsApi, type Product } from "../api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { productsApi } from "../api";
 import { useLang } from "../i18n/LangContext";
 import { AlertTriangle, Package, CheckCircle, MapPin, ChevronRight, Pin, Search } from "lucide-react";
 
 export default function DashboardPage() {
   const { t } = useLang();
   const navigate = useNavigate();
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
 
-  const fetchProducts = () =>
-    productsApi.list().then((r) => { setProducts(r.data); setLoading(false); });
+  const { data: products = [], isLoading } = useQuery({
+    queryKey: ["products-all"],
+    queryFn: () => productsApi.listAll(),
+    select: (res) => res.data,
+  });
 
-  useEffect(() => { fetchProducts(); }, []);
-
-  // Close dropdown when clicking outside
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
-        setSearchFocused(false);
-      }
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) setSearchFocused(false);
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -44,10 +42,11 @@ export default function DashboardPage() {
   const handleUnpin = async (e: React.MouseEvent, id: number) => {
     e.preventDefault();
     await productsApi.pin(id);
-    fetchProducts();
+    queryClient.invalidateQueries({ queryKey: ["products-all"] });
+    queryClient.invalidateQueries({ queryKey: ["products"] });
   };
 
-  if (loading) return <div className="flex items-center justify-center h-64 text-slate-400">{t.loading}</div>;
+  if (isLoading) return <div className="flex items-center justify-center h-64 text-slate-400">{t.loading}</div>;
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -56,19 +55,10 @@ export default function DashboardPage() {
           <h1 className="text-2xl font-semibold text-slate-900">{t.dashboard}</h1>
           <p className="text-slate-500 text-sm mt-1">{t.dashboardSubtitle}</p>
         </div>
-
-        {/* Global search */}
         <div className="relative w-72 flex-shrink-0" ref={searchRef}>
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 z-10" />
-          <input
-            className="input pl-8 w-full"
-            placeholder={t.searchAllProducts}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onFocus={() => setSearchFocused(true)}
-          />
-
-          {/* Dropdown results */}
+          <input className="input pl-8 w-full" placeholder={t.searchAllProducts} value={search}
+            onChange={(e) => setSearch(e.target.value)} onFocus={() => setSearchFocused(true)} />
           {searchFocused && search.trim().length > 0 && (
             <div className="absolute top-full mt-1 left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-lg z-50 overflow-hidden">
               {searchResults.length === 0 ? (
@@ -79,20 +69,14 @@ export default function DashboardPage() {
                     const isLow = p.quantity <= p.minQuantity;
                     return (
                       <li key={p.id}>
-                        <button
-                          className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors text-left"
-                          onClick={() => { navigate(`/inventory/${p.id}`); setSearch(""); setSearchFocused(false); }}
-                        >
+                        <button className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors text-left"
+                          onClick={() => { navigate(`/inventory/${p.id}`); setSearch(""); setSearchFocused(false); }}>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-slate-900 truncate">{p.name}</p>
-                            <div className="flex items-center gap-1 text-xs text-slate-400">
-                              <MapPin size={10} />{p.location}
-                            </div>
+                            <div className="flex items-center gap-1 text-xs text-slate-400"><MapPin size={10} />{p.location}</div>
                           </div>
                           <div className="flex items-center gap-2 flex-shrink-0">
-                            <span className={`text-sm font-medium ${isLow ? "text-red-500" : "text-slate-600"}`}>
-                              {p.quantity} {p.unit}
-                            </span>
+                            <span className={`text-sm font-medium ${isLow ? "text-red-500" : "text-slate-600"}`}>{p.quantity} {p.unit}</span>
                             {isLow && <AlertTriangle size={12} className="text-amber-400" />}
                           </div>
                         </button>
@@ -106,32 +90,23 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-sm text-slate-500 font-medium">{t.totalProducts}</span>
-            <Package size={16} className="text-slate-400" />
+        {[
+          { label: t.totalProducts, value: products.length, icon: Package, color: "text-slate-400", valColor: "text-slate-900" },
+          { label: t.lowStock, value: lowStock.length, icon: AlertTriangle, color: "text-amber-400", valColor: "text-amber-500" },
+          { label: t.outOfStock, value: outOfStock.length, icon: AlertTriangle, color: "text-red-400", valColor: "text-red-500" },
+        ].map(({ label, value, icon: Icon, color, valColor }) => (
+          <div key={label} className="card p-5">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-sm text-slate-500 font-medium">{label}</span>
+              <Icon size={16} className={color} />
+            </div>
+            <p className={`text-3xl font-semibold ${valColor}`}>{value}</p>
           </div>
-          <p className="text-3xl font-semibold text-slate-900">{products.length}</p>
-        </div>
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-sm text-slate-500 font-medium">{t.lowStock}</span>
-            <AlertTriangle size={16} className="text-amber-400" />
-          </div>
-          <p className="text-3xl font-semibold text-amber-500">{lowStock.length}</p>
-        </div>
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-sm text-slate-500 font-medium">{t.outOfStock}</span>
-            <AlertTriangle size={16} className="text-red-400" />
-          </div>
-          <p className="text-3xl font-semibold text-red-500">{outOfStock.length}</p>
-        </div>
+        ))}
       </div>
 
-      {/* Pinned products */}
+      {/* Pinned */}
       <div className="card overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
           <Pin size={15} className="text-sky-500" />
@@ -155,24 +130,15 @@ export default function DashboardPage() {
                         <span className="font-medium text-sm text-slate-900 truncate">{p.name}</span>
                         {isLow && <span className="badge-low">{p.quantity === 0 ? t.badgeOut : t.badgeLow}</span>}
                       </div>
-                      <div className="flex items-center gap-1 mt-0.5">
-                        <MapPin size={11} className="text-slate-400" />
-                        <span className="text-xs text-slate-400">{p.location}</span>
-                      </div>
+                      <div className="flex items-center gap-1 mt-0.5"><MapPin size={11} className="text-slate-400" /><span className="text-xs text-slate-400">{p.location}</span></div>
                     </div>
                     <div className="text-right mr-4">
-                      <p className={`text-sm font-medium ${isLow ? "text-red-500" : "text-slate-700"}`}>
-                        {p.quantity} {p.unit}
-                      </p>
+                      <p className={`text-sm font-medium ${isLow ? "text-red-500" : "text-slate-700"}`}>{p.quantity} {p.unit}</p>
                       <p className="text-xs text-slate-400">min: {p.minQuantity}</p>
                     </div>
                     <ChevronRight size={14} className="text-slate-300 group-hover:text-slate-500 transition-colors" />
                   </Link>
-                  <button
-                    onClick={(e) => handleUnpin(e, p.id)}
-                    className="ml-3 p-1.5 rounded-lg text-sky-400 hover:bg-sky-50 hover:text-sky-600 transition-colors flex-shrink-0"
-                    title={t.unpin}
-                  >
+                  <button onClick={(e) => handleUnpin(e, p.id)} className="ml-3 p-1.5 rounded-lg text-sky-400 hover:bg-sky-50 hover:text-sky-600 transition-colors flex-shrink-0" title={t.unpin}>
                     <Pin size={14} className="fill-current" />
                   </button>
                 </li>
@@ -182,7 +148,7 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Low stock alerts */}
+      {/* Low stock */}
       {lowStock.length > 0 ? (
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
@@ -199,10 +165,7 @@ export default function DashboardPage() {
                       <span className="font-medium text-sm text-slate-900 truncate">{p.name}</span>
                       {p.quantity === 0 && <span className="badge-low">{t.badgeOut}</span>}
                     </div>
-                    <div className="flex items-center gap-1 mt-0.5">
-                      <MapPin size={11} className="text-slate-400" />
-                      <span className="text-xs text-slate-400">{p.location}</span>
-                    </div>
+                    <div className="flex items-center gap-1 mt-0.5"><MapPin size={11} className="text-slate-400" /><span className="text-xs text-slate-400">{p.location}</span></div>
                   </div>
                   <div className="text-right mr-4">
                     <p className="text-sm font-medium text-red-500">{p.quantity} {p.unit}</p>
@@ -222,7 +185,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* All products */}
+      {/* All products preview */}
       {products.length > 0 && (
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -240,11 +203,9 @@ export default function DashboardPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-sm text-slate-600">{p.quantity} {p.unit}</span>
-                    {p.quantity <= p.minQuantity ? (
-                      <span className="badge-low">{p.quantity === 0 ? t.badgeOut : t.badgeLow}</span>
-                    ) : (
-                      <span className="badge-ok">{t.badgeOk}</span>
-                    )}
+                    {p.quantity <= p.minQuantity
+                      ? <span className="badge-low">{p.quantity === 0 ? t.badgeOut : t.badgeLow}</span>
+                      : <span className="badge-ok">{t.badgeOk}</span>}
                   </div>
                 </Link>
               </li>

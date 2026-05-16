@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { productsApi, type Product, type StockMovement } from "../api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { productsApi, type Product } from "../api";
 import { useLang } from "../i18n/LangContext";
 import { ArrowLeft, MapPin, Pencil, Trash2, Plus, Minus, RefreshCw, Pin, User } from "lucide-react";
 import ProductModal from "../components/ProductModal";
 import AdjustModal from "../components/AdjustModal";
+import Pagination from "../components/Pagination";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -14,41 +16,46 @@ export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t } = useLang();
-  const [product, setProduct] = useState<Product | null>(null);
-  const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const [movPage, setMovPage] = useState(1);
   const [pinLoading, setPinLoading] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
 
-  const fetchProduct = () =>
-    productsApi.get(parseInt(id!)).then((r) => {
-      setProduct(r.data.product);
-      setMovements(r.data.movements);
-      setLoading(false);
-    });
+  const { data, isLoading } = useQuery({
+    queryKey: ["product", id, movPage],
+    queryFn: () => productsApi.get(parseInt(id!), movPage),
+    select: (res) => res.data,
+  });
 
-  useEffect(() => { fetchProduct(); }, [id]);
+  const product = data?.product ?? null;
+  const movements = data?.movements ?? [];
+  const movPagination = data?.movementsPagination;
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["product", id] });
 
   const handleUpdate = async (data: Omit<Product, "id" | "createdAt" | "updatedAt">) => {
     await productsApi.update(parseInt(id!), data);
-    fetchProduct();
+    invalidate();
   };
 
   const handleAdjust = async (type: "restock" | "use", quantity: number, note: string) => {
     await productsApi.adjust(parseInt(id!), { type, quantity, note });
-    fetchProduct();
+    invalidate();
+    queryClient.invalidateQueries({ queryKey: ["products"] });
   };
 
   const handlePin = async () => {
+    if (!product) return;
     setPinLoading(true);
-    try { await productsApi.pin(parseInt(id!)); fetchProduct(); }
+    try { await productsApi.pin(parseInt(id!)); invalidate(); queryClient.invalidateQueries({ queryKey: ["products"] }); }
     finally { setPinLoading(false); }
   };
 
   const handleDelete = async () => {
     if (!confirm(t.deleteConfirm(product?.name ?? ""))) return;
     await productsApi.delete(parseInt(id!));
+    queryClient.invalidateQueries({ queryKey: ["products"] });
     navigate("/inventory");
   };
 
@@ -58,7 +65,7 @@ export default function ProductDetailPage() {
     adjustment: { label: t.adjusted, color: "text-sky-600", bg: "bg-sky-50", icon: RefreshCw },
   };
 
-  if (loading) return <div className="flex items-center justify-center h-64 text-slate-400">{t.loading}</div>;
+  if (isLoading) return <div className="flex items-center justify-center h-64 text-slate-400">{t.loading}</div>;
   if (!product) return <div className="text-slate-500">Product not found.</div>;
 
   const isLow = product.quantity <= product.minQuantity;
@@ -74,25 +81,16 @@ export default function ProductDetailPage() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-semibold text-slate-900">{product.name}</h1>
-              {product.pinned && <Pin size={14} className="text-sky-400 fill-current flex-shrink-0" />}
+              {product.pinned && <Pin size={14} className="text-sky-400 fill-current" />}
             </div>
             <div className="flex items-center gap-3 mt-2">
               <span className="badge-cat">{product.category}</span>
-              <div className="flex items-center gap-1 text-slate-400 text-xs">
-                <MapPin size={11} /><span>{product.location}</span>
-              </div>
+              <div className="flex items-center gap-1 text-slate-400 text-xs"><MapPin size={11} /><span>{product.location}</span></div>
             </div>
           </div>
           <div className="flex gap-2 flex-wrap justify-end">
-            <button
-              onClick={handlePin}
-              disabled={pinLoading}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium border transition-colors ${
-                product.pinned
-                  ? "bg-sky-50 border-sky-200 text-sky-600 hover:bg-sky-100"
-                  : "border-slate-200 text-slate-600 hover:bg-slate-50"
-              }`}
-            >
+            <button onClick={handlePin} disabled={pinLoading}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium border transition-colors ${product.pinned ? "bg-sky-50 border-sky-200 text-sky-600 hover:bg-sky-100" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
               <Pin size={14} className={product.pinned ? "fill-current" : ""} />
               {product.pinned ? t.unpin : t.pin}
             </button>
@@ -112,22 +110,14 @@ export default function ProductDetailPage() {
               <span className="text-slate-400 mb-1">{product.unit}</span>
             </div>
             <p className="text-xs text-slate-400 mt-1">{t.minThresholdLabel(product.minQuantity, product.unit)}</p>
-            {isLow && (
-              <p className="text-xs text-red-500 mt-1 font-medium">
-                ⚠ {product.quantity === 0 ? t.outOfStockLabel : t.belowThreshold}
-              </p>
-            )}
+            {isLow && <p className="text-xs text-red-500 mt-1 font-medium">⚠ {product.quantity === 0 ? t.outOfStockLabel : t.belowThreshold}</p>}
           </div>
-          <button onClick={() => setAdjustOpen(true)} className="btn-primary">
-            <Plus size={15} /> {t.adjustStock}
-          </button>
+          <button onClick={() => setAdjustOpen(true)} className="btn-primary"><Plus size={15} /> {t.adjustStock}</button>
         </div>
         <div className="mt-4">
           <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${isLow ? "bg-red-400" : "bg-emerald-400"}`}
-              style={{ width: `${Math.min(100, (product.quantity / Math.max(product.minQuantity * 2, 1)) * 100)}%` }}
-            />
+            <div className={`h-full rounded-full transition-all ${isLow ? "bg-red-400" : "bg-emerald-400"}`}
+              style={{ width: `${Math.min(100, (product.quantity / Math.max(product.minQuantity * 2, 1)) * 100)}%` }} />
           </div>
         </div>
       </div>
@@ -140,32 +130,39 @@ export default function ProductDetailPage() {
         {movements.length === 0 ? (
           <p className="px-5 py-8 text-center text-slate-400 text-sm">{t.noMovements}</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {movements.map((m) => {
-              const config = typeConfig[m.type];
-              const Icon = config.icon;
-              const userName = m.userName ? `${m.userName} ${m.userLastName ?? ""}`.trim() : null;
-              return (
-                <li key={m.id} className="flex items-center gap-4 px-5 py-3.5">
-                  <div className={`w-7 h-7 rounded-lg ${config.bg} flex items-center justify-center flex-shrink-0`}>
-                    <Icon size={13} className={config.color} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-slate-800">
-                      {config.label} {m.quantity} {product.unit}
-                      {userName && (
-                        <span className="text-slate-400 font-normal ml-1.5 inline-flex items-center gap-1">
-                          <User size={11} /> {t.byUser} {userName}
-                        </span>
-                      )}
-                    </p>
-                    {m.note && <p className="text-xs text-slate-400 truncate">{m.note}</p>}
-                  </div>
-                  <p className="text-xs text-slate-400 flex-shrink-0">{formatDate(m.createdAt)}</p>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <ul className="divide-y divide-slate-100">
+              {movements.map((m) => {
+                const config = typeConfig[m.type];
+                const Icon = config.icon;
+                const userName = m.userName ? `${m.userName} ${m.userLastName ?? ""}`.trim() : null;
+                return (
+                  <li key={m.id} className="flex items-center gap-4 px-5 py-3.5">
+                    <div className={`w-7 h-7 rounded-lg ${config.bg} flex items-center justify-center flex-shrink-0`}>
+                      <Icon size={13} className={config.color} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-800">
+                        {config.label} {m.quantity} {product.unit}
+                        {userName && (
+                          <span className="text-slate-400 font-normal ml-1.5 inline-flex items-center gap-1">
+                            <User size={11} /> {t.byUser} {userName}
+                          </span>
+                        )}
+                      </p>
+                      {m.note && <p className="text-xs text-slate-400 truncate">{m.note}</p>}
+                    </div>
+                    <p className="text-xs text-slate-400 flex-shrink-0">{formatDate(m.createdAt)}</p>
+                  </li>
+                );
+              })}
+            </ul>
+            {movPagination && (
+              <Pagination page={movPagination.page} totalPages={movPagination.totalPages}
+                total={movPagination.total} limit={movPagination.limit}
+                onPage={(p) => { setMovPage(p); }} />
+            )}
+          </>
         )}
       </div>
 
