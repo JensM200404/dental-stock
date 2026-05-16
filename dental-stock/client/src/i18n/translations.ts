@@ -68,6 +68,7 @@ export const translations = {
     deleteUser: "Delete user",
     deleteUserConfirm: (name: string) => `Delete user "${name}"? This cannot be undone.`,
     you: "you",
+    stockStatus: "Stock status",
   },
   nl: {
     appName: "DentalStock", appSubtitle: "Voorraad",
@@ -138,6 +139,7 @@ export const translations = {
     deleteUser: "Verwijder gebruiker",
     deleteUserConfirm: (name: string) => `Gebruiker "${name}" verwijderen? Dit kan niet ongedaan worden gemaakt.`,
     you: "jij",
+    stockStatus: "Voorraadstatus",
   },
 } as const;
 
