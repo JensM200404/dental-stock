@@ -32,7 +32,15 @@ export default function ProductDetailPage() {
   const movements = data?.movements ?? [];
   const movPagination = data?.movementsPagination;
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["product", id] });
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["product", id] });
+  };
+
+  const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: ["product", id] });
+    queryClient.invalidateQueries({ queryKey: ["products"] });
+    queryClient.invalidateQueries({ queryKey: ["products-all"] }); // ← fixes dashboard pin sync
+  };
 
   const handleUpdate = async (data: Omit<Product, "id" | "createdAt" | "updatedAt">) => {
     await productsApi.update(parseInt(id!), data);
@@ -41,21 +49,25 @@ export default function ProductDetailPage() {
 
   const handleAdjust = async (type: "restock" | "use", quantity: number, note: string) => {
     await productsApi.adjust(parseInt(id!), { type, quantity, note });
-    invalidate();
-    queryClient.invalidateQueries({ queryKey: ["products"] });
+    invalidateAll();
   };
 
   const handlePin = async () => {
     if (!product) return;
     setPinLoading(true);
-    try { await productsApi.pin(parseInt(id!)); invalidate(); queryClient.invalidateQueries({ queryKey: ["products"] }); }
-    finally { setPinLoading(false); }
+    try {
+      await productsApi.pin(parseInt(id!));
+      invalidateAll(); // ← invalidates dashboard cache too
+    } finally {
+      setPinLoading(false);
+    }
   };
 
   const handleDelete = async () => {
     if (!confirm(t.deleteConfirm(product?.name ?? ""))) return;
     await productsApi.delete(parseInt(id!));
     queryClient.invalidateQueries({ queryKey: ["products"] });
+    queryClient.invalidateQueries({ queryKey: ["products-all"] });
     navigate("/inventory");
   };
 
@@ -160,7 +172,7 @@ export default function ProductDetailPage() {
             {movPagination && (
               <Pagination page={movPagination.page} totalPages={movPagination.totalPages}
                 total={movPagination.total} limit={movPagination.limit}
-                onPage={(p) => { setMovPage(p); }} />
+                onPage={(p) => setMovPage(p)} />
             )}
           </>
         )}

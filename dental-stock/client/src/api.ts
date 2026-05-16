@@ -99,7 +99,7 @@ export const authApi = {
 };
 
 export const productsApi = {
-  list: (page = 1, limit = 10) =>
+  list: (page = 1, limit = 15) =>
     api.get<Paginated<Product>>(`/products?page=${page}&limit=${limit}`),
   listAll: () => api.get<Product[]>("/products/all"),
   get: (id: number, page = 1) =>
