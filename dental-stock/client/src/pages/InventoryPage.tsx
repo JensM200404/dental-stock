@@ -20,7 +20,7 @@ export default function InventoryPage() {
 
   const { data, isLoading } = useQuery({
     queryKey: ["products", page],
-    queryFn: () => productsApi.list(page, 15),
+    queryFn: () => productsApi.list(page, 10),
     select: (res) => res.data,
   });
 

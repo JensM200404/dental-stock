@@ -7,7 +7,7 @@ import { AuthRequest } from "../middleware/auth.js";
 
 const router = Router();
 
-// GET /api/products?page=1&limit=15
+// GET /api/products?page=1&limit=10
 router.get("/", async (req: AuthRequest, res: Response) => {
   try {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
