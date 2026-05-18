@@ -1,4 +1,4 @@
-import { useState, FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { X, Plus, Minus } from "lucide-react";
 import { type Product } from "../api";
 import { useLang } from "../i18n/LangContext";

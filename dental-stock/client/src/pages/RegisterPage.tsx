@@ -1,4 +1,4 @@
-import { useState, FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
@@ -24,6 +24,7 @@ export default function RegisterPage() {
     setLoading(true);
     setError("");
     try {
+      console.log(form);
       await register(form);
     } catch (err: any) {
       setError(err?.response?.data?.error ?? "Registration failed.");

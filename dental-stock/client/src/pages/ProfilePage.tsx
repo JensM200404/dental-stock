@@ -1,5 +1,5 @@
-import { useState, FormEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { authApi, movementsApi } from "../api";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
@@ -19,7 +19,6 @@ function formatDate(iso: string) {
 export default function ProfilePage() {
   const { user, refreshUser } = useAuth();
   const { t } = useLang();
-  const queryClient = useQueryClient();
   const [movPage, setMovPage] = useState(1);
   const [editOpen, setEditOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);

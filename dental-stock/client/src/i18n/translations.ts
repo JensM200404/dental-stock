@@ -264,7 +264,7 @@ export const translations = {
     you: "jij",
     stockStatus: "Voorraadstatus",
   },
-} as const;
+};
 
 export type Lang = keyof typeof translations;
 export type T = typeof translations.en;

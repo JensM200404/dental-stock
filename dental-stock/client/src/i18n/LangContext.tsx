@@ -1,9 +1,9 @@
-import { createContext, useContext, useState, ReactNode } from "react";
-import { translations, type Lang, type T } from "./translations";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { translations, type Lang } from "./translations";
 
 interface LangContextType {
   lang: Lang;
-  t: T;
+  t: typeof translations.en;
   setLang: (lang: Lang) => void;
 }
 
