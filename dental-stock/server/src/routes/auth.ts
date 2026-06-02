@@ -103,6 +103,11 @@ router.put("/me/password", authMiddleware, async (req: AuthRequest, res: Respons
       res.status(401).json({ error: "Current password is incorrect." });
       return;
     }
+    const isSame = await bcrypt.compare(newPassword ?? "", user.passwordHash);
+    if (isSame) {
+      res.status(400).json({ error: "New password must be different from your current password." });
+      return;
+    }
     if (!PASSWORD_REGEX.test(newPassword ?? "")) {
       res.status(400).json({
         error:

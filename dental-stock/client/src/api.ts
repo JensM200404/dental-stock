@@ -14,9 +14,13 @@ api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      window.location.href = "/login";
+      // Don't redirect on password change — wrong current password returns 401
+      const url = err.config?.url ?? "";
+      if (!url.includes("/me/password")) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        window.location.href = "/login";
+      }
     }
     return Promise.reject(err);
   }
@@ -135,6 +139,7 @@ export const adminApi = {
     email: string;
     phone?: string;
     password: string;
+    lang?: string;
   }) => api.post<User>("/admin/users", data),
   changeRole: (id: number, role: "admin" | "user") =>
     api.patch<User>(`/admin/users/${id}/role`, { role }),

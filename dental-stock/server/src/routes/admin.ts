@@ -43,12 +43,13 @@ router.get("/users", async (req: AuthRequest, res: Response) => {
 // POST /api/admin/users — admin creates a new user account
 router.post("/users", async (req: AuthRequest, res: Response) => {
   try {
-    const { firstName, lastName, email, phone, password } = req.body as {
+    const { firstName, lastName, email, phone, password, lang } = req.body as {
       firstName?: string;
       lastName?: string;
       email?: string;
       phone?: string;
       password?: string;
+      lang?: "en" | "nl";
     };
 
     logger.info("Admin creating user", { requestedBy: req.userId, email });
@@ -91,6 +92,7 @@ router.post("/users", async (req: AuthRequest, res: Response) => {
       firstName: created.firstName,
       email: created.email,
       temporaryPassword: password,
+      lang: lang ?? "en",
     });
 
     res.status(201).json(sanitize(created));

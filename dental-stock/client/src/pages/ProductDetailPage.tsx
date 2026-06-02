@@ -5,6 +5,8 @@ import { productsApi, type Product } from "../api";
 import { useLang } from "../i18n/LangContext";
 import { ArrowLeft, MapPin, Pencil, Trash2, Plus, Minus, RefreshCw, Pin, User } from "lucide-react";
 import ProductModal from "../components/ProductModal";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { useToast } from "../components/Toast";
 import AdjustModal from "../components/AdjustModal";
 import Pagination from "../components/Pagination";
 
@@ -22,11 +24,13 @@ export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t } = useLang();
+  const toast = useToast();
   const queryClient = useQueryClient();
   const [movPage, setMovPage] = useState(1);
   const [pinLoading, setPinLoading] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["product", id, movPage],
@@ -51,11 +55,13 @@ export default function ProductDetailPage() {
   const handleUpdate = async (data: Omit<Product, "id" | "createdAt" | "updatedAt">) => {
     await productsApi.update(parseInt(id!), data);
     invalidate();
+    toast.success(t.toastProductUpdated);
   };
 
   const handleAdjust = async (type: "restock" | "use", quantity: number, note: string) => {
     await productsApi.adjust(parseInt(id!), { type, quantity, note });
     invalidateAll();
+    toast.success(t.toastStockAdjusted);
   };
 
   const handlePin = async () => {
@@ -63,18 +69,25 @@ export default function ProductDetailPage() {
     setPinLoading(true);
     try {
       await productsApi.pin(parseInt(id!));
-      invalidateAll(); // ← invalidates dashboard cache too
+      invalidateAll();
+      toast.success(product.pinned ? t.toastUnpinned : t.toastPinned);
+    } catch {
+      toast.error(t.toastError);
     } finally {
       setPinLoading(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!confirm(t.deleteConfirm(product?.name ?? ""))) return;
-    await productsApi.delete(parseInt(id!));
-    queryClient.invalidateQueries({ queryKey: ["products"] });
-    queryClient.invalidateQueries({ queryKey: ["products-all"] });
-    navigate("/inventory");
+    try {
+      await productsApi.delete(parseInt(id!));
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      queryClient.invalidateQueries({ queryKey: ["products-all"] });
+      toast.success(t.toastProductDeleted);
+      navigate("/inventory");
+    } catch {
+      toast.error(t.toastError);
+    }
   };
 
   const typeConfig = {
@@ -235,6 +248,15 @@ export default function ProductDetailPage() {
         product={product}
         onClose={() => setAdjustOpen(false)}
         onAdjust={handleAdjust}
+      />
+      <ConfirmDialog
+        open={confirmOpen}
+        message={product ? t.confirmDeleteProduct(product.name) : ""}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          handleDelete();
+        }}
+        onCancel={() => setConfirmOpen(false)}
       />
     </div>
   );

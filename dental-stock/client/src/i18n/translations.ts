@@ -1,5 +1,7 @@
 export const translations = {
   en: {
+    passwordSameError: "New password must be different from your current password.",
+    incorrectCurrentPassword: "Current password is incorrect.",
     appName: "DentalStock",
     appSubtitle: "Inventory",
     signIn: "Sign in",
@@ -129,6 +131,23 @@ export const translations = {
     deleteUser: "Delete user",
     deleteUserConfirm: (name: string) => `Delete user "${name}"? This cannot be undone.`,
     you: "you",
+    toastProductCreated: "Product created.",
+    toastProductUpdated: "Product updated.",
+    toastProductDeleted: "Product deleted.",
+    toastStockAdjusted: "Stock adjusted.",
+    toastPinned: "Product pinned.",
+    toastUnpinned: "Product unpinned.",
+    toastCategoryCreated: "Category created.",
+    toastUserCreated: "User created. A welcome email has been sent.",
+    toastUserDeleted: "User deleted.",
+    toastRoleChanged: "Role updated.",
+    toastProfileUpdated: "Profile updated.",
+    toastPasswordChanged: "Password changed successfully.",
+    toastError: "Something went wrong. Please try again.",
+    confirmDelete: "Delete",
+    confirmDeleteProduct: (name: string) => `Are you sure you want to delete "${name}"?`,
+    confirmDeleteUser: (name: string) => `Are you sure you want to delete user "${name}"?`,
+    confirmCancel: "Cancel",
     createUser: "Create user",
     creatingUser: "Creating…",
     tempPassword: "Temporary password",
@@ -136,6 +155,8 @@ export const translations = {
     stockStatus: "Stock status",
   },
   nl: {
+    passwordSameError: "Nieuw wachtwoord moet anders zijn dan je huidige wachtwoord.",
+    incorrectCurrentPassword: "Huidig wachtwoord is onjuist.",
     appName: "DentalStock",
     appSubtitle: "Voorraad",
     signIn: "Inloggen",
@@ -266,6 +287,24 @@ export const translations = {
     deleteUserConfirm: (name: string) =>
       `Gebruiker "${name}" verwijderen? Dit kan niet ongedaan worden gemaakt.`,
     you: "jij",
+    toastProductCreated: "Product aangemaakt.",
+    toastProductUpdated: "Product bijgewerkt.",
+    toastProductDeleted: "Product verwijderd.",
+    toastStockAdjusted: "Voorraad aangepast.",
+    toastPinned: "Product vastgezet.",
+    toastUnpinned: "Product losgemaakt.",
+    toastCategoryCreated: "Categorie aangemaakt.",
+    toastUserCreated: "Gebruiker aangemaakt. Er is een welkomstmail verstuurd.",
+    toastUserDeleted: "Gebruiker verwijderd.",
+    toastRoleChanged: "Rol bijgewerkt.",
+    toastProfileUpdated: "Profiel bijgewerkt.",
+    toastPasswordChanged: "Wachtwoord succesvol gewijzigd.",
+    toastError: "Er is iets misgegaan. Probeer het opnieuw.",
+    confirmDelete: "Verwijderen",
+    confirmDeleteProduct: (name: string) => `Weet je zeker dat je "${name}" wilt verwijderen?`,
+    confirmDeleteUser: (name: string) =>
+      `Weet je zeker dat je gebruiker "${name}" wilt verwijderen?`,
+    confirmCancel: "Annuleren",
     createUser: "Gebruiker aanmaken",
     creatingUser: "Aanmaken…",
     tempPassword: "Tijdelijk wachtwoord",
@@ -275,4 +314,4 @@ export const translations = {
 };
 
 export type Lang = keyof typeof translations;
-export type T = typeof translations.en;
+export type T = (typeof translations)[Lang];

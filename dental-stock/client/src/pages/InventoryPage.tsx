@@ -6,12 +6,14 @@ import * as XLSX from "xlsx";
 import { productsApi, categoriesApi, type Product } from "../api";
 import { useLang } from "../i18n/LangContext";
 import ProductModal from "../components/ProductModal";
+import { useToast } from "../components/Toast";
 import Pagination from "../components/Pagination";
 
 export default function InventoryPage() {
   const { t } = useLang();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -52,6 +54,8 @@ export default function InventoryPage() {
   const handleCreate = async (data: Omit<Product, "id" | "createdAt" | "updatedAt">) => {
     await productsApi.create(data);
     queryClient.invalidateQueries({ queryKey: ["products"] });
+    queryClient.invalidateQueries({ queryKey: ["products-all"] });
+    toast.success(t.toastProductCreated);
   };
 
   const handleExport = async () => {

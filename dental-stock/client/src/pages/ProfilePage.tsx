@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { authApi, movementsApi } from "../api";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
+import { useToast } from "../components/Toast";
 import { User, Mail, Phone, Shield, Plus, Minus, RefreshCw, Pencil, Lock } from "lucide-react";
 import Pagination from "../components/Pagination";
 
@@ -19,6 +20,7 @@ function formatDate(iso: string) {
 export default function ProfilePage() {
   const { user, refreshUser } = useAuth();
   const { t } = useLang();
+  const toast = useToast();
   const [movPage, setMovPage] = useState(1);
   const [editOpen, setEditOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -29,8 +31,6 @@ export default function ProfilePage() {
   });
   const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "" });
   const [saving, setSaving] = useState(false);
-  const [successMsg, setSuccessMsg] = useState("");
-  const [errorMsg, setErrorMsg] = useState("");
 
   const { data: movData, isLoading: movLoading } = useQuery({
     queryKey: ["my-movements", movPage],
@@ -41,18 +41,34 @@ export default function ProfilePage() {
   const movements = movData?.data ?? [];
   const movPagination = movData?.pagination;
 
+  const openEdit = () => {
+    // Reset form to current user values
+    setForm({
+      firstName: user?.firstName ?? "",
+      lastName: user?.lastName ?? "",
+      phone: user?.phone ?? "",
+    });
+    setEditOpen(true);
+    setPwOpen(false);
+  };
+
+  const openPw = () => {
+    // Always reset pw form when opening
+    setPwForm({ currentPassword: "", newPassword: "" });
+    setPwOpen(true);
+    setEditOpen(false);
+  };
+
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setErrorMsg("");
-    setSuccessMsg("");
     try {
       await authApi.updateMe(form);
       await refreshUser();
-      setSuccessMsg(t.profileUpdated);
+      toast.success(t.toastProfileUpdated);
       setEditOpen(false);
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.error ?? "Failed.");
+      toast.error(err?.response?.data?.error ?? t.toastError);
     } finally {
       setSaving(false);
     }
@@ -60,16 +76,23 @@ export default function ProfilePage() {
 
   const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault();
+    if (pwForm.currentPassword === pwForm.newPassword) {
+      toast.error(t.passwordSameError);
+      return;
+    }
     setSaving(true);
-    setErrorMsg("");
-    setSuccessMsg("");
     try {
       await authApi.changePassword(pwForm.currentPassword, pwForm.newPassword);
-      setSuccessMsg(t.passwordChanged);
+      toast.success(t.toastPasswordChanged);
       setPwOpen(false);
       setPwForm({ currentPassword: "", newPassword: "" });
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.error ?? "Failed.");
+      const status = err?.response?.status;
+      if (status === 401) {
+        toast.error(t.incorrectCurrentPassword);
+      } else {
+        toast.error(err?.response?.data?.error ?? t.toastError);
+      }
     } finally {
       setSaving(false);
     }
@@ -85,35 +108,14 @@ export default function ProfilePage() {
     <div className="max-w-3xl space-y-6">
       <h1 className="text-2xl font-semibold text-slate-900">{t.myProfile}</h1>
 
-      {successMsg && (
-        <p className="text-sm text-emerald-600 bg-emerald-50 px-4 py-2 rounded-xl">{successMsg}</p>
-      )}
-      {errorMsg && (
-        <p className="text-sm text-red-500 bg-red-50 px-4 py-2 rounded-xl">{errorMsg}</p>
-      )}
-
       <div className="card p-6">
         <div className="flex items-start justify-between mb-5">
           <h2 className="font-medium text-slate-900">{t.personalInfo}</h2>
           <div className="flex gap-2">
-            <button
-              onClick={() => {
-                setEditOpen(!editOpen);
-                setPwOpen(false);
-                setErrorMsg("");
-              }}
-              className="btn-ghost"
-            >
+            <button onClick={openEdit} className={`btn-ghost ${editOpen ? "bg-slate-100" : ""}`}>
               <Pencil size={14} /> {t.editProfile}
             </button>
-            <button
-              onClick={() => {
-                setPwOpen(!pwOpen);
-                setEditOpen(false);
-                setErrorMsg("");
-              }}
-              className="btn-ghost"
-            >
+            <button onClick={openPw} className={`btn-ghost ${pwOpen ? "bg-slate-100" : ""}`}>
               <Lock size={14} /> {t.changePassword}
             </button>
           </div>
@@ -197,6 +199,7 @@ export default function ProfilePage() {
                 className="input"
                 value={pwForm.currentPassword}
                 onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))}
+                autoComplete="current-password"
               />
             </div>
             <div>
@@ -206,6 +209,7 @@ export default function ProfilePage() {
                 className="input"
                 value={pwForm.newPassword}
                 onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))}
+                autoComplete="new-password"
               />
               <p className="text-xs text-slate-400 mt-1">{t.passwordHint}</p>
             </div>

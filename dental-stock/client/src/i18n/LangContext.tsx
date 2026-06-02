@@ -3,7 +3,7 @@ import { translations, type Lang } from "./translations";
 
 interface LangContextType {
   lang: Lang;
-  t: typeof translations.en;
+  t: (typeof translations)[Lang];
   setLang: (lang: Lang) => void;
 }
 

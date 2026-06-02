@@ -3,8 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminApi, type User } from "../api";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
+import { useToast } from "../components/Toast";
 import { Shield, ShieldOff, Trash2, Plus, X } from "lucide-react";
 import Pagination from "../components/Pagination";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {
@@ -23,7 +25,8 @@ function CreateUserModal({
   onClose: () => void;
   onCreated: () => void;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const toast = useToast();
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -32,21 +35,20 @@ function CreateUserModal({
     password: "",
   });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
 
   const set = (field: string, value: string) => setForm((f) => ({ ...f, [field]: value }));
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setError("");
     try {
-      await adminApi.createUser(form);
+      await adminApi.createUser({ ...form, lang });
       setForm({ firstName: "", lastName: "", email: "", phone: "", password: "" });
+      toast.success(t.toastUserCreated);
       onCreated();
       onClose();
     } catch (err: any) {
-      setError(err?.response?.data?.error ?? "Failed to create user.");
+      toast.error(err?.response?.data?.error ?? t.toastError);
     } finally {
       setLoading(false);
     }
@@ -117,7 +119,6 @@ function CreateUserModal({
               <p className="text-xs text-slate-400 mt-1">{t.passwordHint}</p>
             </div>
           </div>
-          {error && <p className="text-sm text-red-500 bg-red-50 px-3 py-2 rounded-lg">{error}</p>}
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={onClose} className="btn-ghost">
               {t.cancel}
@@ -135,10 +136,11 @@ function CreateUserModal({
 export default function AdminUsersPage() {
   const { user: currentUser } = useAuth();
   const { t } = useLang();
+  const toast = useToast();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
-  const [successMsg, setSuccessMsg] = useState("");
+  const [confirmUser, setConfirmUser] = useState<User | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-users", page],
@@ -150,20 +152,30 @@ export default function AdminUsersPage() {
   const pagination = data?.pagination;
 
   const handleRoleChange = async (user: User) => {
-    await adminApi.changeRole(user.id, user.role === "admin" ? "user" : "admin");
-    queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+    try {
+      await adminApi.changeRole(user.id, user.role === "admin" ? "user" : "admin");
+      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      toast.success(t.toastRoleChanged);
+    } catch {
+      toast.error(t.toastError);
+    }
   };
 
-  const handleDelete = async (user: User) => {
-    if (!confirm(t.deleteUserConfirm(`${user.firstName} ${user.lastName}`))) return;
-    await adminApi.deleteUser(user.id);
-    queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+  const handleDeleteConfirmed = async () => {
+    if (!confirmUser) return;
+    try {
+      await adminApi.deleteUser(confirmUser.id);
+      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      toast.success(t.toastUserDeleted);
+    } catch {
+      toast.error(t.toastError);
+    } finally {
+      setConfirmUser(null);
+    }
   };
 
   const handleCreated = () => {
     queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-    setSuccessMsg(t.userCreated);
-    setTimeout(() => setSuccessMsg(""), 3000);
   };
 
   if (isLoading)
@@ -182,10 +194,6 @@ export default function AdminUsersPage() {
           <Plus size={15} /> {t.createUser}
         </button>
       </div>
-
-      {successMsg && (
-        <p className="text-sm text-emerald-600 bg-emerald-50 px-4 py-2 rounded-xl">{successMsg}</p>
-      )}
 
       <div className="card overflow-hidden">
         <table className="w-full text-sm">
@@ -245,7 +253,7 @@ export default function AdminUsersPage() {
                           {u.role === "admin" ? <ShieldOff size={15} /> : <Shield size={15} />}
                         </button>
                         <button
-                          onClick={() => handleDelete(u)}
+                          onClick={() => setConfirmUser(u)}
                           className="p-1.5 rounded-lg text-red-400 hover:bg-red-50 transition-colors"
                           title={t.deleteUser}
                         >
@@ -274,6 +282,15 @@ export default function AdminUsersPage() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         onCreated={handleCreated}
+      />
+
+      <ConfirmDialog
+        open={!!confirmUser}
+        message={
+          confirmUser ? t.confirmDeleteUser(`${confirmUser.firstName} ${confirmUser.lastName}`) : ""
+        }
+        onConfirm={handleDeleteConfirmed}
+        onCancel={() => setConfirmUser(null)}
       />
     </div>
   );
