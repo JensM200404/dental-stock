@@ -9,6 +9,10 @@ COPY server/ .
 
 RUN npm run build
 
+# Run as non-root user for security
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+USER appuser
+
 EXPOSE 3001
 
 CMD ["sh", "-c", "npm run migrate && node dist/index.js"]

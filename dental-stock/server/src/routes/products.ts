@@ -68,7 +68,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   }
 });
 
-// GET /api/products/all — unpaginated, for dashboard/export
+// GET /api/products/all — unpaginated, for dashboard/export (hard cap at 1000)
 router.get("/all", async (req: AuthRequest, res: Response) => {
   try {
     logger.info("Fetching all products (unpaginated)", { userId: req.userId });
@@ -81,7 +81,8 @@ router.get("/all", async (req: AuthRequest, res: Response) => {
         userPins,
         and(eq(userPins.productId, products.id), eq(userPins.userId, req.userId!))
       )
-      .orderBy(products.name);
+      .orderBy(products.name)
+      .limit(1000); // safety cap — at this scale pagination should be introduced
 
     logger.info(`Found ${rows.length} products total`);
     res.json(rows);
@@ -252,10 +253,27 @@ router.post("/:id/adjust", async (req: AuthRequest, res: Response) => {
       quantity: number;
       note?: string;
     };
+
+    if (!quantity || !Number.isInteger(quantity) || quantity <= 0) {
+      res.status(400).json({ error: "Quantity must be a positive integer." });
+      return;
+    }
+    if (!["restock", "use", "adjustment"].includes(type)) {
+      res.status(400).json({ error: "Invalid adjustment type." });
+      return;
+    }
+
     logger.info(`Adjusting stock`, { id, type, quantity, userId: req.userId });
     const [product] = await db.select().from(products).where(eq(products.id, id));
     if (!product) {
       res.status(404).json({ error: "Product not found" });
+      return;
+    }
+
+    if (type === "use" && quantity > product.quantity) {
+      res.status(400).json({
+        error: `Cannot use ${quantity} ${product.unit} — only ${product.quantity} in stock.`,
+      });
       return;
     }
 

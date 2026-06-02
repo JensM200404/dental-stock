@@ -48,7 +48,13 @@ router.delete("/:id", async (req: Request, res: Response) => {
     await db.delete(categories).where(eq(categories.id, id));
     logger.info(`Category deleted`, { id });
     res.status(204).send();
-  } catch (err) {
+  } catch (err: any) {
+    // FK violation — category has products assigned to it
+    if (err?.code === "23503") {
+      logger.warn("Delete category rejected — has products", { id: req.params.id });
+      res.status(409).json({ error: "Cannot delete a category that has products assigned to it." });
+      return;
+    }
     logger.error("Failed to delete category", { error: String(err) });
     res.status(500).json({ error: "Failed to delete category" });
   }

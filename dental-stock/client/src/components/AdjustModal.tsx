@@ -31,8 +31,8 @@ export default function AdjustModal({ open, product, onClose, onAdjust }: Props)
       setQuantity(1);
       setNote("");
       onClose();
-    } catch {
-      setError(t.failedAdjust);
+    } catch (err: any) {
+      setError(err?.response?.data?.error ?? t.failedAdjust);
     } finally {
       setLoading(false);
     }
@@ -89,6 +89,7 @@ export default function AdjustModal({ open, product, onClose, onAdjust }: Props)
               className="input"
               value={quantity}
               onChange={(e) => setQuantity(parseInt(e.target.value) || 1)}
+              onFocus={(e) => e.target.select()}
             />
           </div>
 
