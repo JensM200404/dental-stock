@@ -5,33 +5,34 @@ interface AuthContextType {
   isAuthenticated: boolean;
   user: User | null;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem("token"));
+  // User info still stored in localStorage for quick access (not the token)
+  const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem("user"));
   const [user, setUser] = useState<User | null>(() => {
     const stored = localStorage.getItem("user");
     return stored ? JSON.parse(stored) : null;
   });
 
-  const saveSession = (token: string, user: User) => {
-    localStorage.setItem("token", token);
-    localStorage.setItem("user", JSON.stringify(user));
-    setUser(user);
+  const login = async (email: string, password: string) => {
+    const res = await authApi.login(email, password);
+    // Cookie is set by the server automatically — we just save user info
+    localStorage.setItem("user", JSON.stringify(res.data.user));
+    setUser(res.data.user);
     setIsAuthenticated(true);
   };
 
-  const login = async (email: string, password: string) => {
-    const res = await authApi.login(email, password);
-    saveSession(res.data.token, res.data.user);
-  };
-
-  const logout = () => {
-    localStorage.removeItem("token");
+  const logout = async () => {
+    try {
+      await authApi.logout(); // clears the HttpOnly cookie server-side
+    } catch {
+      // ignore errors on logout
+    }
     localStorage.removeItem("user");
     setUser(null);
     setIsAuthenticated(false);

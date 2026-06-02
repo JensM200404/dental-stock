@@ -6,6 +6,7 @@ import { useLang } from "../i18n/LangContext";
 import { useToast } from "../components/Toast";
 import { User, Mail, Phone, Shield, Plus, Minus, RefreshCw, Pencil, Lock } from "lucide-react";
 import Pagination from "../components/Pagination";
+import PasswordInput from "../components/PasswordInput";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString("en-GB", {
@@ -194,21 +195,17 @@ export default function ProfilePage() {
           <form onSubmit={handleChangePassword} className="space-y-4">
             <div>
               <label className="label">{t.currentPassword}</label>
-              <input
-                type="password"
-                className="input"
+              <PasswordInput
                 value={pwForm.currentPassword}
-                onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))}
+                onChange={(v) => setPwForm((f) => ({ ...f, currentPassword: v }))}
                 autoComplete="current-password"
               />
             </div>
             <div>
               <label className="label">{t.newPassword}</label>
-              <input
-                type="password"
-                className="input"
+              <PasswordInput
                 value={pwForm.newPassword}
-                onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))}
+                onChange={(v) => setPwForm((f) => ({ ...f, newPassword: v }))}
                 autoComplete="new-password"
               />
               <p className="text-xs text-slate-400 mt-1">{t.passwordHint}</p>

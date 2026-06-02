@@ -7,6 +7,7 @@ import { useToast } from "../components/Toast";
 import { Shield, ShieldOff, Trash2, Plus, X } from "lucide-react";
 import Pagination from "../components/Pagination";
 import ConfirmDialog from "../components/ConfirmDialog";
+import PasswordInput from "../components/PasswordInput";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {
@@ -109,11 +110,9 @@ function CreateUserModal({
             </div>
             <div className="col-span-2">
               <label className="label">{t.tempPassword} *</label>
-              <input
-                type="password"
-                className="input"
+              <PasswordInput
                 value={form.password}
-                onChange={(e) => set("password", e.target.value)}
+                onChange={(v) => set("password", v)}
                 placeholder="••••••••"
               />
               <p className="text-xs text-slate-400 mt-1">{t.passwordHint}</p>

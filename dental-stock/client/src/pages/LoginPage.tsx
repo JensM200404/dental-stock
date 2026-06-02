@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
-import { Lock, Mail } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Mail } from "lucide-react";
+import PasswordInput from "../components/PasswordInput";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -19,7 +19,13 @@ export default function LoginPage() {
     try {
       await login(email, password);
     } catch (err: any) {
-      setError(err?.response?.data?.error ?? t.incorrectPassword);
+      const serverMsg = err?.response?.data?.error ?? "";
+      // Map rate limit message to translated version
+      if (err?.response?.status === 429 || serverMsg.toLowerCase().includes("too many")) {
+        setError(t.tooManyRequests);
+      } else {
+        setError(serverMsg || t.incorrectPassword);
+      }
     } finally {
       setLoading(false);
     }
@@ -44,6 +50,7 @@ export default function LoginPage() {
           <h1 className="text-xl font-semibold text-slate-900">{t.appName}</h1>
           <p className="text-sm text-slate-500 mt-1">{t.appSubtitle}</p>
         </div>
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="label">{t.email}</label>
@@ -59,30 +66,24 @@ export default function LoginPage() {
               />
             </div>
           </div>
+
           <div>
             <label className="label">{t.password}</label>
-            <div className="relative">
-              <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="input pl-9"
-                placeholder={t.passwordPlaceholder}
-              />
-            </div>
+            <PasswordInput
+              value={password}
+              onChange={setPassword}
+              placeholder={t.passwordPlaceholder}
+              autoComplete="current-password"
+            />
           </div>
+
           {error && <p className="text-sm text-red-500 bg-red-50 px-3 py-2 rounded-lg">{error}</p>}
+
           <button type="submit" disabled={loading} className="btn-primary w-full justify-center">
             {loading ? t.signingIn : t.signIn}
           </button>
         </form>
-        <p className="text-center text-sm text-slate-500 mt-4">
-          {t.noAccount}{" "}
-          <Link to="/register" className="text-sky-500 hover:text-sky-600 font-medium">
-            {t.register}
-          </Link>
-        </p>
+
         <div className="flex gap-1 mt-6">
           {(["en", "nl"] as const).map((l) => (
             <button

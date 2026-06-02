@@ -84,7 +84,7 @@ export default function Layout() {
           </div>
 
           <button
-            onClick={logout}
+            onClick={() => logout()}
             className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors w-full"
           >
             <LogOut size={16} />

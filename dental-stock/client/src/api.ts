@@ -2,22 +2,17 @@ import axios from "axios";
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? "http://localhost:3001/api",
+  withCredentials: true, // send cookies with every request
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
-
+// No Authorization header needed — cookie is sent automatically
+// Only redirect on 401 if not the password change endpoint
 api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      // Don't redirect on password change — wrong current password returns 401
       const url = err.config?.url ?? "";
       if (!url.includes("/me/password")) {
-        localStorage.removeItem("token");
         localStorage.removeItem("user");
         window.location.href = "/login";
       }
@@ -94,7 +89,8 @@ export interface Category {
 
 export const authApi = {
   login: (email: string, password: string) =>
-    api.post<{ token: string; user: User }>("/auth/login", { email, password }),
+    api.post<{ user: User }>("/auth/login", { email, password }),
+  logout: () => api.post("/auth/logout"),
   me: () => api.get<User>("/auth/me"),
   updateMe: (data: { firstName: string; lastName: string; phone?: string }) =>
     api.put<User>("/auth/me", data),
@@ -103,7 +99,7 @@ export const authApi = {
 };
 
 export const productsApi = {
-  list: (page = 1, limit = 10) =>
+  list: (page = 1, limit = 15) =>
     api.get<Paginated<Product>>(`/products?page=${page}&limit=${limit}`),
   listAll: () => api.get<Product[]>("/products/all"),
   get: (id: number, page = 1) =>

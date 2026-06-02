@@ -10,6 +10,14 @@ import { authMiddleware, AuthRequest } from "../middleware/auth.js";
 const router = Router();
 
 const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}$/;
+const isProduction = process.env.NODE_ENV === "production";
+
+const COOKIE_OPTIONS = {
+  httpOnly: true, // not readable by JavaScript
+  secure: isProduction, // HTTPS only in production
+  sameSite: "lax" as const, // CSRF protection
+  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in ms
+};
 
 function generateToken(userId: number, role: "admin" | "user") {
   return jwt.sign({ userId, role }, process.env.JWT_SECRET!, { expiresIn: "7d" });
@@ -25,29 +33,42 @@ router.post("/login", async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body as { email?: string; password?: string };
     logger.info("Login attempt", { email });
+
     if (!email || !password) {
       res.status(400).json({ error: "Email and password are required." });
       return;
     }
+
     const [user] = await db.select().from(users).where(eq(users.email, email.trim().toLowerCase()));
     if (!user) {
       logger.warn("Login failed — user not found", { email });
       res.status(401).json({ error: "Invalid email or password." });
       return;
     }
+
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) {
       logger.warn("Login failed — wrong password", { email });
       res.status(401).json({ error: "Invalid email or password." });
       return;
     }
+
     logger.info("Login successful", { id: user.id, email: user.email, role: user.role });
     const token = generateToken(user.id, user.role);
-    res.json({ token, user: sanitize(user) });
+
+    // Set token as HttpOnly cookie
+    res.cookie("token", token, COOKIE_OPTIONS);
+    res.json({ user: sanitize(user) });
   } catch (err) {
     logger.error("Login error", { error: String(err) });
     res.status(500).json({ error: "Login failed." });
   }
+});
+
+// POST /api/auth/logout
+router.post("/logout", (_req: Request, res: Response) => {
+  res.clearCookie("token", { ...COOKIE_OPTIONS, maxAge: 0 });
+  res.json({ success: true });
 });
 
 // GET /api/auth/me

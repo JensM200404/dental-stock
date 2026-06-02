@@ -1,6 +1,9 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+import cookieParser from "cookie-parser";
 import authRouter from "./routes/auth.js";
 import productsRouter from "./routes/products.js";
 import categoriesRouter from "./routes/categories.js";
@@ -13,17 +16,30 @@ import { logger } from "./logger.js";
 const app = express();
 const PORT = process.env.PORT ?? 3001;
 
+app.use(helmet());
+
+// CORS must be before rate limiter so 429 responses include CORS headers
 app.use(
   cors({
-    origin: [
-      process.env.CLIENT_URL ?? "http://localhost:5173",
-      "http://localhost",
-      "http://localhost:80",
-    ],
+    origin: process.env.CLIENT_URL ?? "http://localhost:5173",
+    credentials: true,
   })
 );
+
 app.use(express.json());
+app.use(cookieParser());
 app.use(requestLogger);
+
+// Rate limit login: max 10 attempts per IP per 15 minutes
+// Placed after CORS so the 429 response reaches the browser correctly
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { error: "Too many login attempts. Please try again in 15 minutes." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use("/api/auth/login", loginLimiter);
 
 app.use("/api/auth", authRouter);
 app.use("/api/products", authMiddleware, productsRouter);
