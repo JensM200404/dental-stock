@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminApi, type User } from "../api";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
-import { Shield, ShieldOff, Trash2 } from "lucide-react";
+import { Shield, ShieldOff, Trash2, Plus, X } from "lucide-react";
 import Pagination from "../components/Pagination";
 
 function formatDate(iso: string) {
@@ -14,11 +14,131 @@ function formatDate(iso: string) {
   });
 }
 
+function CreateUserModal({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const { t } = useLang();
+  const [form, setForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    password: "",
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const set = (field: string, value: string) => setForm((f) => ({ ...f, [field]: value }));
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      await adminApi.createUser(form);
+      setForm({ firstName: "", lastName: "", email: "", phone: "", password: "" });
+      onCreated();
+      onClose();
+    } catch (err: any) {
+      setError(err?.response?.data?.error ?? "Failed to create user.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="card w-full max-w-md">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+          <h2 className="font-semibold text-slate-900">{t.createUser}</h2>
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="label">{t.firstName} *</label>
+              <input
+                className="input"
+                value={form.firstName}
+                onChange={(e) => set("firstName", e.target.value)}
+                placeholder="Jan"
+              />
+            </div>
+            <div>
+              <label className="label">{t.lastName} *</label>
+              <input
+                className="input"
+                value={form.lastName}
+                onChange={(e) => set("lastName", e.target.value)}
+                placeholder="Janssen"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="label">{t.email} *</label>
+              <input
+                type="email"
+                className="input"
+                value={form.email}
+                onChange={(e) => set("email", e.target.value)}
+                placeholder={t.emailPlaceholder}
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="label">{t.phone}</label>
+              <input
+                className="input"
+                value={form.phone}
+                onChange={(e) => set("phone", e.target.value)}
+                placeholder={t.phonePlaceholder}
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="label">{t.tempPassword} *</label>
+              <input
+                type="password"
+                className="input"
+                value={form.password}
+                onChange={(e) => set("password", e.target.value)}
+                placeholder="••••••••"
+              />
+              <p className="text-xs text-slate-400 mt-1">{t.passwordHint}</p>
+            </div>
+          </div>
+          {error && <p className="text-sm text-red-500 bg-red-50 px-3 py-2 rounded-lg">{error}</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={onClose} className="btn-ghost">
+              {t.cancel}
+            </button>
+            <button type="submit" disabled={loading} className="btn-primary">
+              {loading ? t.creatingUser : t.createUser}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminUsersPage() {
   const { user: currentUser } = useAuth();
   const { t } = useLang();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [successMsg, setSuccessMsg] = useState("");
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-users", page],
@@ -40,17 +160,32 @@ export default function AdminUsersPage() {
     queryClient.invalidateQueries({ queryKey: ["admin-users"] });
   };
 
+  const handleCreated = () => {
+    queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+    setSuccessMsg(t.userCreated);
+    setTimeout(() => setSuccessMsg(""), 3000);
+  };
+
   if (isLoading)
     return <div className="flex items-center justify-center h-64 text-slate-400">{t.loading}</div>;
 
   return (
     <div className="max-w-4xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">{t.userManagement}</h1>
-        <p className="text-slate-500 text-sm mt-1">
-          {pagination?.total ?? 0} {t.allUsers.toLowerCase()}
-        </p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">{t.userManagement}</h1>
+          <p className="text-slate-500 text-sm mt-1">
+            {pagination?.total ?? 0} {t.allUsers.toLowerCase()}
+          </p>
+        </div>
+        <button onClick={() => setModalOpen(true)} className="btn-primary">
+          <Plus size={15} /> {t.createUser}
+        </button>
       </div>
+
+      {successMsg && (
+        <p className="text-sm text-emerald-600 bg-emerald-50 px-4 py-2 rounded-xl">{successMsg}</p>
+      )}
 
       <div className="card overflow-hidden">
         <table className="w-full text-sm">
@@ -134,6 +269,12 @@ export default function AdminUsersPage() {
           />
         )}
       </div>
+
+      <CreateUserModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onCreated={handleCreated}
+      />
     </div>
   );
 }

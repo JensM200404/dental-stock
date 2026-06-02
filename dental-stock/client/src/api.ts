@@ -89,13 +89,6 @@ export interface Category {
 }
 
 export const authApi = {
-  register: (data: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    phone?: string;
-    password: string;
-  }) => api.post<{ token: string; user: User }>("/auth/register", data),
   login: (email: string, password: string) =>
     api.post<{ token: string; user: User }>("/auth/login", { email, password }),
   me: () => api.get<User>("/auth/me"),
@@ -136,6 +129,13 @@ export const movementsApi = {
 
 export const adminApi = {
   users: (page = 1) => api.get<Paginated<User>>(`/admin/users?page=${page}`),
+  createUser: (data: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone?: string;
+    password: string;
+  }) => api.post<User>("/admin/users", data),
   changeRole: (id: number, role: "admin" | "user") =>
     api.patch<User>(`/admin/users/${id}/role`, { role }),
   deleteUser: (id: number) => api.delete(`/admin/users/${id}`),

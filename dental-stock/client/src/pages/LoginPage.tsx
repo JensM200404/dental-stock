@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
 import { Lock, Mail } from "lucide-react";
+import { Link } from "react-router-dom";
 
 export default function LoginPage() {
   const { login } = useAuth();

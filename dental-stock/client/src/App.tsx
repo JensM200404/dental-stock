@@ -3,7 +3,6 @@ import { AuthProvider, useAuth } from "./AuthContext";
 import { LangProvider } from "./i18n/LangContext";
 import Layout from "./components/Layout";
 import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
 import InventoryPage from "./pages/InventoryPage";
 import ProductDetailPage from "./pages/ProductDetailPage";
@@ -45,12 +44,6 @@ function LoginWrapper() {
   return <LoginPage />;
 }
 
-function RegisterWrapper() {
-  const { isAuthenticated } = useAuth();
-  if (isAuthenticated) return <Navigate to="/" replace />;
-  return <RegisterPage />;
-}
-
 export default function App() {
   return (
     <LangProvider>
@@ -58,7 +51,6 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginWrapper />} />
-            <Route path="/register" element={<RegisterWrapper />} />
             <Route path="/*" element={<ProtectedRoutes />} />
           </Routes>
         </BrowserRouter>

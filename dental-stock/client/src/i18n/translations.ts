@@ -129,6 +129,10 @@ export const translations = {
     deleteUser: "Delete user",
     deleteUserConfirm: (name: string) => `Delete user "${name}"? This cannot be undone.`,
     you: "you",
+    createUser: "Create user",
+    creatingUser: "Creating…",
+    tempPassword: "Temporary password",
+    userCreated: "User created successfully.",
     stockStatus: "Stock status",
   },
   nl: {
@@ -262,6 +266,10 @@ export const translations = {
     deleteUserConfirm: (name: string) =>
       `Gebruiker "${name}" verwijderen? Dit kan niet ongedaan worden gemaakt.`,
     you: "jij",
+    createUser: "Gebruiker aanmaken",
+    creatingUser: "Aanmaken…",
+    tempPassword: "Tijdelijk wachtwoord",
+    userCreated: "Gebruiker succesvol aangemaakt.",
     stockStatus: "Voorraadstatus",
   },
 };
