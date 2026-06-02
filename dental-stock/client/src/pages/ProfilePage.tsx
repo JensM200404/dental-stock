@@ -4,7 +4,7 @@ import { authApi, movementsApi } from "../api";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
 import { useToast } from "../components/Toast";
-import { User, Mail, Phone, Shield, Plus, Minus, RefreshCw, Pencil, Lock } from "lucide-react";
+import { User, Mail, Phone, Shield, Plus, Minus, RefreshCw, Pencil, Lock, Calendar } from "lucide-react";
 import Pagination from "../components/Pagination";
 import PasswordInput from "../components/PasswordInput";
 
@@ -43,18 +43,12 @@ export default function ProfilePage() {
   const movPagination = movData?.pagination;
 
   const openEdit = () => {
-    // Reset form to current user values
-    setForm({
-      firstName: user?.firstName ?? "",
-      lastName: user?.lastName ?? "",
-      phone: user?.phone ?? "",
-    });
+    setForm({ firstName: user?.firstName ?? "", lastName: user?.lastName ?? "", phone: user?.phone ?? "" });
     setEditOpen(true);
     setPwOpen(false);
   };
 
   const openPw = () => {
-    // Always reset pw form when opening
     setPwForm({ currentPassword: "", newPassword: "" });
     setPwOpen(true);
     setEditOpen(false);
@@ -77,10 +71,6 @@ export default function ProfilePage() {
 
   const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault();
-    if (pwForm.currentPassword === pwForm.newPassword) {
-      toast.error(t.passwordSameError);
-      return;
-    }
     setSaving(true);
     try {
       await authApi.changePassword(pwForm.currentPassword, pwForm.newPassword);
@@ -89,62 +79,101 @@ export default function ProfilePage() {
       setPwForm({ currentPassword: "", newPassword: "" });
     } catch (err: any) {
       const status = err?.response?.status;
-      if (status === 401) {
-        toast.error(t.incorrectCurrentPassword);
-      } else {
-        toast.error(err?.response?.data?.error ?? t.toastError);
-      }
+      if (status === 401) toast.error(t.incorrectCurrentPassword);
+      else toast.error(err?.response?.data?.error ?? t.toastError);
     } finally {
       setSaving(false);
     }
   };
 
   const typeConfig = {
-    use: { label: t.used, color: "text-red-500", bg: "bg-red-50", icon: Minus },
-    restock: { label: t.restocked, color: "text-emerald-600", bg: "bg-emerald-50", icon: Plus },
-    adjustment: { label: t.adjusted, color: "text-sky-600", bg: "bg-sky-50", icon: RefreshCw },
+    use: { label: t.used, color: "text-coral-500", bg: "bg-coral-50", icon: Minus },
+    restock: { label: t.restocked, color: "text-jade-600", bg: "bg-jade-50", icon: Plus },
+    adjustment: { label: t.adjusted, color: "text-ink-600", bg: "bg-sand-100", icon: RefreshCw },
   };
+
+  const memberSince = user
+    ? new Date(user.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+    : "";
 
   return (
     <div className="max-w-3xl space-y-6">
-      <h1 className="text-2xl font-semibold text-slate-900">{t.myProfile}</h1>
+      <div className="reveal">
+        <p className="panel-title mb-1.5">{t.profile}</p>
+        <h1 className="text-3xl font-semibold text-ink">{t.myProfile}</h1>
+        <p className="text-sand-500 text-sm mt-1">
+          {t.memberSince} {memberSince}
+        </p>
+      </div>
 
-      <div className="card p-6">
-        <div className="flex items-start justify-between mb-5">
-          <h2 className="font-medium text-slate-900">{t.personalInfo}</h2>
+      <div className="card overflow-hidden reveal" style={{ ["--d" as any]: "60ms" }}>
+        {/* Profile header */}
+        <div
+          className="px-6 py-6 border-b border-sand-200/70 flex items-center justify-between relative overflow-hidden"
+          style={{ background: "linear-gradient(120deg, rgba(20,154,116,0.07), transparent 70%)" }}
+        >
+          <div className="flex items-center gap-4">
+            <div
+              className="w-14 h-14 rounded-2xl flex items-center justify-center flex-shrink-0"
+              style={{ background: "linear-gradient(135deg, #2FB489, #0E7D60)", boxShadow: "0 10px 24px -8px rgba(47,180,137,0.55)" }}
+            >
+              <span className="text-white font-bold text-lg font-display">
+                {user?.firstName[0]}
+                {user?.lastName[0]}
+              </span>
+            </div>
+            <div>
+              <p className="font-display text-lg font-semibold text-ink">
+                {user?.firstName} {user?.lastName}
+              </p>
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full mt-1 ${
+                  user?.role === "admin"
+                    ? "bg-jade-50 text-jade-700 border border-jade-100"
+                    : "bg-sand-100 text-sand-600"
+                }`}
+              >
+                {user?.role === "admin" ? (
+                  <>
+                    <Shield size={10} /> {t.roleAdmin}
+                  </>
+                ) : (
+                  t.roleUser
+                )}
+              </span>
+            </div>
+          </div>
           <div className="flex gap-2">
-            <button onClick={openEdit} className={`btn-ghost ${editOpen ? "bg-slate-100" : ""}`}>
-              <Pencil size={14} /> {t.editProfile}
+            <button onClick={openEdit} className={`btn-ghost text-xs px-3 py-2 ${editOpen ? "bg-sand-100 border-sand-300" : ""}`}>
+              <Pencil size={13} /> {t.editProfile}
             </button>
-            <button onClick={openPw} className={`btn-ghost ${pwOpen ? "bg-slate-100" : ""}`}>
-              <Lock size={14} /> {t.changePassword}
+            <button onClick={openPw} className={`btn-ghost text-xs px-3 py-2 ${pwOpen ? "bg-sand-100 border-sand-300" : ""}`}>
+              <Lock size={13} /> {t.changePassword}
             </button>
           </div>
         </div>
 
         {!editOpen && !pwOpen && (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="px-6 py-6 grid grid-cols-2 gap-5 animate-fade-in">
             {[
-              {
-                icon: User,
-                label: `${t.firstName} ${t.lastName}`,
-                value: `${user?.firstName} ${user?.lastName}`,
-              },
               { icon: Mail, label: t.email, value: user?.email },
               { icon: Phone, label: t.phone, value: user?.phone ?? "—" },
               {
-                icon: Shield,
-                label: t.roleLabel,
-                value: user?.role === "admin" ? t.roleAdmin : t.roleUser,
+                icon: Calendar,
+                label: t.memberSince,
+                value: user
+                  ? new Date(user.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })
+                  : "",
               },
+              { icon: User, label: t.roleLabel, value: user?.role === "admin" ? t.roleAdmin : t.roleUser },
             ].map(({ icon: Icon, label, value }) => (
               <div key={label} className="flex items-center gap-3">
-                <div className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                  <Icon size={14} className="text-slate-500" />
+                <div className="w-9 h-9 bg-paper-soft rounded-xl flex items-center justify-center flex-shrink-0 border border-sand-200/70">
+                  <Icon size={15} className="text-sand-400" />
                 </div>
                 <div>
-                  <p className="text-xs text-slate-400">{label}</p>
-                  <p className="text-sm font-medium text-slate-900">{value}</p>
+                  <p className="text-xs text-sand-400 uppercase tracking-wide font-semibold">{label}</p>
+                  <p className="text-sm font-semibold text-ink mt-0.5">{value}</p>
                 </div>
               </div>
             ))}
@@ -152,23 +181,15 @@ export default function ProfilePage() {
         )}
 
         {editOpen && (
-          <form onSubmit={handleSaveProfile} className="space-y-4">
+          <form onSubmit={handleSaveProfile} className="px-6 py-6 space-y-4 animate-fade-in">
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="label">{t.firstName}</label>
-                <input
-                  className="input"
-                  value={form.firstName}
-                  onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
-                />
+                <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} />
               </div>
               <div>
                 <label className="label">{t.lastName}</label>
-                <input
-                  className="input"
-                  value={form.lastName}
-                  onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
-                />
+                <input className="input" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} />
               </div>
               <div className="col-span-2">
                 <label className="label">{t.phone}</label>
@@ -192,7 +213,7 @@ export default function ProfilePage() {
         )}
 
         {pwOpen && (
-          <form onSubmit={handleChangePassword} className="space-y-4">
+          <form onSubmit={handleChangePassword} className="px-6 py-6 space-y-4 animate-fade-in">
             <div>
               <label className="label">{t.currentPassword}</label>
               <PasswordInput
@@ -208,7 +229,7 @@ export default function ProfilePage() {
                 onChange={(v) => setPwForm((f) => ({ ...f, newPassword: v }))}
                 autoComplete="new-password"
               />
-              <p className="text-xs text-slate-400 mt-1">{t.passwordHint}</p>
+              <p className="text-xs text-sand-400 mt-1.5">{t.passwordHint}</p>
             </div>
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={() => setPwOpen(false)} className="btn-ghost">
@@ -222,37 +243,45 @@ export default function ProfilePage() {
         )}
       </div>
 
-      <div className="card overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100">
-          <h2 className="font-medium text-slate-900">{t.myMovements}</h2>
+      {/* Movement history */}
+      <div className="card overflow-hidden reveal" style={{ ["--d" as any]: "120ms" }}>
+        <div className="px-6 py-4 border-b border-sand-200/70 flex items-center justify-between">
+          <h2 className="font-display font-semibold text-ink">{t.myMovements}</h2>
+          {movPagination && (
+            <span className="text-xs font-mono text-sand-500 bg-sand-100 px-2 py-0.5 rounded-full tnum">
+              {movPagination.total}
+            </span>
+          )}
         </div>
         {movLoading ? (
-          <p className="px-5 py-8 text-center text-slate-400 text-sm">{t.loading}</p>
+          <div className="p-5 space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="skeleton h-12" />
+            ))}
+          </div>
         ) : movements.length === 0 ? (
-          <p className="px-5 py-8 text-center text-slate-400 text-sm">{t.noMyMovements}</p>
+          <div className="px-6 py-10 text-center">
+            <p className="text-sm text-sand-400">{t.noMyMovements}</p>
+          </div>
         ) : (
           <>
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-sand-200/60">
               {movements.map((m) => {
                 const config = typeConfig[m.type];
                 const Icon = config.icon;
                 return (
-                  <li key={m.id} className="flex items-center gap-4 px-5 py-3.5">
-                    <div
-                      className={`w-7 h-7 rounded-lg ${config.bg} flex items-center justify-center flex-shrink-0`}
-                    >
-                      <Icon size={13} className={config.color} />
+                  <li key={m.id} className="flex items-center gap-4 px-6 py-3.5 hover:bg-paper-soft/60 transition-colors">
+                    <div className={`w-8 h-8 rounded-xl ${config.bg} flex items-center justify-center flex-shrink-0`}>
+                      <Icon size={14} className={config.color} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-800">
-                        {config.label} {m.quantity} {m.productUnit} —{" "}
-                        <span className="text-slate-500">{m.productName}</span>
+                      <p className="text-sm font-semibold text-ink">
+                        {config.label} <span className="tnum">{m.quantity}</span> {m.productUnit} —{" "}
+                        <span className="text-sand-500 font-normal">{m.productName}</span>
                       </p>
-                      {m.note && <p className="text-xs text-slate-400 truncate">{m.note}</p>}
+                      {m.note && <p className="text-xs text-sand-400 truncate">{m.note}</p>}
                     </div>
-                    <p className="text-xs text-slate-400 flex-shrink-0">
-                      {formatDate(m.createdAt)}
-                    </p>
+                    <p className="text-xs text-sand-400 flex-shrink-0 tnum">{formatDate(m.createdAt)}</p>
                   </li>
                 );
               })}

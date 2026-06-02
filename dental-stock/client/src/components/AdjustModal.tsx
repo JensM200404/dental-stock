@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { X, Plus, Minus } from "lucide-react";
+import { Plus, Minus, SlidersHorizontal } from "lucide-react";
 import { type Product } from "../api";
 import { useLang } from "../i18n/LangContext";
+import Modal from "./Modal";
 
 interface Props {
   open: boolean;
@@ -38,83 +39,117 @@ export default function AdjustModal({ open, product, onClose, onAdjust }: Props)
     }
   };
 
-  if (!open || !product) return null;
+  if (!product) return null;
+
+  const projected = type === "use" ? product.quantity - quantity : product.quantity + quantity;
 
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="card w-full max-w-sm">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h2 className="font-semibold text-slate-900">{t.adjustStock}</h2>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 transition-colors"
-          >
-            <X size={18} />
-          </button>
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="max-w-sm"
+      icon={<SlidersHorizontal size={16} />}
+      title={t.adjustStock}
+    >
+      <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <div className="flex items-center justify-between gap-3 bg-paper-soft border border-sand-200/70 rounded-xl px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-ink truncate">{product.name}</p>
+            <p className="text-xs text-sand-500 mt-0.5">{t.currentStock}</p>
+          </div>
+          <div className="text-right flex-shrink-0">
+            <span className="font-display text-2xl font-semibold text-ink tnum">{product.quantity}</span>
+            <span className="text-xs text-sand-400 ml-1">{product.unit}</span>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div>
-            <p className="text-sm font-medium text-slate-900">{product.name}</p>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {t.currentStock}: {product.quantity} {product.unit}
-            </p>
+        <div>
+          <label className="label">{t.action}</label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setType("use")}
+              className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
+                type === "use"
+                  ? "bg-coral-50 border-coral-200 text-coral-600 shadow-soft"
+                  : "border-sand-200 text-sand-500 hover:bg-sand-100"
+              }`}
+            >
+              <Minus size={15} /> {t.use}
+            </button>
+            <button
+              type="button"
+              onClick={() => setType("restock")}
+              className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
+                type === "restock"
+                  ? "bg-jade-50 border-jade-200 text-jade-700 shadow-soft"
+                  : "border-sand-200 text-sand-500 hover:bg-sand-100"
+              }`}
+            >
+              <Plus size={15} /> {t.restock}
+            </button>
           </div>
+        </div>
 
-          <div>
-            <label className="label">{t.action}</label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setType("use")}
-                className={`flex items-center justify-center gap-2 py-2 rounded-xl text-sm font-medium border transition-colors ${type === "use" ? "bg-red-50 border-red-200 text-red-600" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
-              >
-                <Minus size={14} /> {t.use}
-              </button>
-              <button
-                type="button"
-                onClick={() => setType("restock")}
-                className={`flex items-center justify-center gap-2 py-2 rounded-xl text-sm font-medium border transition-colors ${type === "restock" ? "bg-emerald-50 border-emerald-200 text-emerald-600" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
-              >
-                <Plus size={14} /> {t.restock}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label className="label">{t.quantity}</label>
+        <div>
+          <label className="label">{t.quantity}</label>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              className="w-[42px] h-[42px] flex-shrink-0 flex items-center justify-center rounded-xl border border-sand-200 text-sand-500 hover:bg-sand-100 transition-colors"
+            >
+              <Minus size={15} />
+            </button>
             <input
               type="number"
               min="1"
-              className="input"
+              className="input text-center tnum text-base font-semibold"
               value={quantity}
               onChange={(e) => setQuantity(parseInt(e.target.value) || 1)}
               onFocus={(e) => e.target.select()}
             />
-          </div>
-
-          <div>
-            <label className="label">{t.notes}</label>
-            <input
-              className="input"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder={t.notePlaceholder}
-            />
-          </div>
-
-          {error && <p className="text-sm text-red-500 bg-red-50 px-3 py-2 rounded-lg">{error}</p>}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="btn-ghost">
-              {t.cancel}
-            </button>
-            <button type="submit" disabled={loading} className="btn-primary">
-              {loading ? t.saving : t.confirm}
+            <button
+              type="button"
+              onClick={() => setQuantity((q) => q + 1)}
+              className="w-[42px] h-[42px] flex-shrink-0 flex items-center justify-center rounded-xl border border-sand-200 text-sand-500 hover:bg-sand-100 transition-colors"
+            >
+              <Plus size={15} />
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+          <p className="text-xs text-sand-500 mt-2 text-center">
+            {t.newTotal}:{" "}
+            <span className={`font-semibold tnum ${projected < 0 ? "text-coral-600" : "text-ink"}`}>
+              {projected} {product.unit}
+            </span>
+          </p>
+        </div>
+
+        <div>
+          <label className="label">{t.notes}</label>
+          <input
+            className="input"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={t.notePlaceholder}
+          />
+        </div>
+
+        {error && (
+          <p className="text-sm text-coral-600 bg-coral-50 border border-coral-100 px-3 py-2 rounded-xl">
+            {error}
+          </p>
+        )}
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="btn-ghost">
+            {t.cancel}
+          </button>
+          <button type="submit" disabled={loading} className="btn-primary">
+            {loading ? t.saving : t.confirm}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

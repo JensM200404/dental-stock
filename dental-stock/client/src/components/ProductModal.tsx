@@ -1,7 +1,8 @@
 import { useState, useEffect, type FormEvent } from "react";
-import { X, Plus } from "lucide-react";
+import { X, Plus, Package } from "lucide-react";
 import { type Product, type Category, categoriesApi } from "../api";
 import { useLang } from "../i18n/LangContext";
+import Modal from "./Modal";
 
 const UNITS = ["pcs", "boxes", "packs", "bottles", "tubes", "rolls", "pairs", "sets"];
 
@@ -82,7 +83,6 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
       setAddingCat(false);
     } catch (err: any) {
       if (err?.response?.status === 409) {
-        // find the category id from the list
         const existing = categories.find(
           (c) => c.name.toLowerCase() === newCatName.trim().toLowerCase()
         );
@@ -127,163 +127,151 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
     }
   };
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="card w-full max-w-lg">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h2 className="font-semibold text-slate-900">
-            {initial ? t.editProductTitle : t.addProductTitle}
-          </h2>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 transition-colors"
-          >
-            <X size={18} />
-          </button>
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="max-w-lg"
+      icon={<Package size={17} />}
+      title={initial ? t.editProductTitle : t.addProductTitle}
+    >
+      <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2">
+            <label className="label">{t.productName} *</label>
+            <input
+              className="input"
+              value={form.name}
+              onChange={(e) => set("name", e.target.value)}
+              placeholder={t.productNamePlaceholder}
+              autoFocus
+            />
+          </div>
+
+          <div>
+            <label className="label">{t.category}</label>
+            {!addingCat ? (
+              <div className="flex gap-2">
+                <select
+                  className="input"
+                  value={form.categoryId}
+                  onChange={(e) => set("categoryId", parseInt(e.target.value))}
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setAddingCat(true)}
+                  className="flex-shrink-0 w-[42px] flex items-center justify-center border border-sand-200 rounded-xl text-jade-600 hover:bg-jade-50 hover:border-jade-200 transition-colors"
+                  title={t.addNewCategory}
+                >
+                  <Plus size={16} />
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <input
+                  className="input"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder={t.newCategoryPlaceholder}
+                  autoFocus
+                  onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleAddCategory())}
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCategory}
+                  disabled={catLoading || !newCatName.trim()}
+                  className="btn-primary flex-shrink-0"
+                >
+                  {catLoading ? t.adding : t.add}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingCat(false);
+                    setNewCatName("");
+                  }}
+                  className="flex-shrink-0 w-[42px] flex items-center justify-center border border-sand-200 rounded-xl text-sand-400 hover:bg-sand-100 transition-colors"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="label">{t.unit}</label>
+            <select className="input" value={form.unit} onChange={(e) => set("unit", e.target.value)}>
+              {UNITS.map((u) => (
+                <option key={u}>{u}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="label">{t.quantity}</label>
+            <input
+              type="number"
+              min="0"
+              className="input tnum"
+              value={form.quantity}
+              onChange={(e) => set("quantity", parseInt(e.target.value) || 0)}
+            />
+          </div>
+
+          <div>
+            <label className="label">{t.minThreshold}</label>
+            <input
+              type="number"
+              min="0"
+              className="input tnum"
+              value={form.minQuantity}
+              onChange={(e) => set("minQuantity", parseInt(e.target.value) || 0)}
+            />
+          </div>
+
+          <div className="col-span-2">
+            <label className="label">{t.storageLocation} *</label>
+            <input
+              className="input"
+              value={form.location}
+              onChange={(e) => set("location", e.target.value)}
+              placeholder={t.storageLocationPlaceholder}
+            />
+          </div>
+
+          <div className="col-span-2">
+            <label className="label">{t.notes}</label>
+            <textarea
+              className="input resize-none"
+              rows={2}
+              value={form.notes}
+              onChange={(e) => set("notes", e.target.value)}
+              placeholder={t.notesPlaceholder}
+            />
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2">
-              <label className="label">{t.productName} *</label>
-              <input
-                className="input"
-                value={form.name}
-                onChange={(e) => set("name", e.target.value)}
-                placeholder={t.productNamePlaceholder}
-              />
-            </div>
+        {error && (
+          <p className="text-sm text-coral-600 bg-coral-50 border border-coral-100 px-3 py-2 rounded-xl">
+            {error}
+          </p>
+        )}
 
-            <div>
-              <label className="label">{t.category}</label>
-              {!addingCat ? (
-                <div className="flex gap-2">
-                  <select
-                    className="input"
-                    value={form.categoryId}
-                    onChange={(e) => set("categoryId", parseInt(e.target.value))}
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {" "}
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setAddingCat(true)}
-                    className="flex-shrink-0 w-9 h-9 flex items-center justify-center border border-slate-200 rounded-xl text-slate-500 hover:bg-slate-50 transition-colors"
-                    title={t.addNewCategory}
-                  >
-                    <Plus size={15} />
-                  </button>
-                </div>
-              ) : (
-                <div className="flex gap-2">
-                  <input
-                    className="input"
-                    value={newCatName}
-                    onChange={(e) => setNewCatName(e.target.value)}
-                    placeholder={t.newCategoryPlaceholder}
-                    autoFocus
-                    onKeyDown={(e) =>
-                      e.key === "Enter" && (e.preventDefault(), handleAddCategory())
-                    }
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddCategory}
-                    disabled={catLoading || !newCatName.trim()}
-                    className="btn-primary flex-shrink-0"
-                  >
-                    {catLoading ? t.adding : t.add}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAddingCat(false);
-                      setNewCatName("");
-                    }}
-                    className="flex-shrink-0 w-9 h-9 flex items-center justify-center border border-slate-200 rounded-xl text-slate-400 hover:bg-slate-50 transition-colors"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label className="label">{t.unit}</label>
-              <select
-                className="input"
-                value={form.unit}
-                onChange={(e) => set("unit", e.target.value)}
-              >
-                {UNITS.map((u) => (
-                  <option key={u}>{u}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="label">{t.quantity}</label>
-              <input
-                type="number"
-                min="0"
-                className="input"
-                value={form.quantity}
-                onChange={(e) => set("quantity", parseInt(e.target.value) || 0)}
-              />
-            </div>
-
-            <div>
-              <label className="label">{t.minThreshold}</label>
-              <input
-                type="number"
-                min="0"
-                className="input"
-                value={form.minQuantity}
-                onChange={(e) => set("minQuantity", parseInt(e.target.value) || 0)}
-              />
-            </div>
-
-            <div className="col-span-2">
-              <label className="label">{t.storageLocation} *</label>
-              <input
-                className="input"
-                value={form.location}
-                onChange={(e) => set("location", e.target.value)}
-                placeholder={t.storageLocationPlaceholder}
-              />
-            </div>
-
-            <div className="col-span-2">
-              <label className="label">{t.notes}</label>
-              <textarea
-                className="input resize-none"
-                rows={2}
-                value={form.notes}
-                onChange={(e) => set("notes", e.target.value)}
-                placeholder={t.notesPlaceholder}
-              />
-            </div>
-          </div>
-
-          {error && <p className="text-sm text-red-500 bg-red-50 px-3 py-2 rounded-lg">{error}</p>}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="btn-ghost">
-              {t.cancel}
-            </button>
-            <button type="submit" disabled={loading} className="btn-primary">
-              {loading ? t.saving : initial ? t.save : t.addProductTitle}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="btn-ghost">
+            {t.cancel}
+          </button>
+          <button type="submit" disabled={loading} className="btn-primary">
+            {loading ? t.saving : initial ? t.save : t.addProductTitle}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

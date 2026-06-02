@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, MapPin, AlertTriangle, Download } from "lucide-react";
+import { Plus, Search, MapPin, AlertTriangle, Download, Package } from "lucide-react";
 import * as XLSX from "xlsx";
 import { productsApi, categoriesApi, type Product } from "../api";
 import { useLang } from "../i18n/LangContext";
@@ -22,7 +22,7 @@ export default function InventoryPage() {
 
   const { data, isLoading } = useQuery({
     queryKey: ["products", page],
-    queryFn: () => productsApi.list(page, 10),
+    queryFn: () => productsApi.list(page, 15),
     select: (res) => res.data,
   });
 
@@ -35,7 +35,6 @@ export default function InventoryPage() {
   const products = data?.data ?? [];
   const pagination = data?.pagination;
 
-  // Client-side filter within current page
   const filtered = products.filter((p) => {
     const matchSearch =
       p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -67,8 +66,7 @@ export default function InventoryPage() {
       [t.quantity]: p.quantity,
       [t.unit]: p.unit,
       [t.minThreshold]: p.minQuantity,
-      [t.status]:
-        p.quantity === 0 ? t.badgeOut : p.quantity <= p.minQuantity ? t.badgeLow : t.badgeOk,
+      [t.status]: p.quantity === 0 ? t.badgeOut : p.quantity <= p.minQuantity ? t.badgeLow : t.badgeOk,
       [t.notes]: p.notes ?? "",
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -88,14 +86,25 @@ export default function InventoryPage() {
   };
 
   if (isLoading)
-    return <div className="flex items-center justify-center h-64 text-slate-400">{t.loading}</div>;
+    return (
+      <div className="max-w-5xl space-y-5">
+        <div className="flex items-center justify-between">
+          <div className="skeleton h-9 w-40" />
+          <div className="skeleton h-10 w-44" />
+        </div>
+        <div className="skeleton h-14 w-full" />
+        <div className="skeleton h-72 w-full" />
+      </div>
+    );
 
   return (
     <div className="max-w-5xl space-y-5">
-      <div className="flex items-center justify-between">
+      {/* Header */}
+      <div className="flex items-end justify-between reveal">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">{t.inventory}</h1>
-          <p className="text-slate-500 text-sm mt-1">
+          <p className="panel-title mb-1.5">{t.appSubtitle}</p>
+          <h1 className="text-3xl font-semibold text-ink">{t.inventory}</h1>
+          <p className="text-sand-500 text-sm mt-1">
             {pagination ? t.inventorySubtitle(pagination.total, pagination.total) : ""}
           </p>
         </div>
@@ -104,16 +113,17 @@ export default function InventoryPage() {
             <Download size={15} /> {t.exportExcel}
           </button>
           <button onClick={() => setModalOpen(true)} className="btn-primary">
-            <Plus size={15} /> {t.addProduct}
+            <Plus size={16} /> {t.addProduct}
           </button>
         </div>
       </div>
 
-      <div className="flex gap-3 items-center flex-wrap">
-        <div className="relative flex-1 min-w-48 max-w-xs">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+      {/* Filters */}
+      <div className="card p-3 flex gap-3 items-center flex-wrap reveal" style={{ ["--d" as any]: "80ms" }}>
+        <div className="relative flex-1 min-w-48">
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sand-400" />
           <input
-            className="input pl-8"
+            className="input pl-10"
             placeholder={t.searchPlaceholder}
             value={search}
             onChange={(e) => {
@@ -152,68 +162,65 @@ export default function InventoryPage() {
         </select>
       </div>
 
-      <div className="card overflow-hidden">
+      {/* Table */}
+      <div className="card overflow-hidden reveal" style={{ ["--d" as any]: "140ms" }}>
         {filtered.length === 0 ? (
-          <div className="p-12 text-center text-slate-400">
-            <p className="font-medium">{t.noProductsFound}</p>
-            <p className="text-sm mt-1">{t.noProductsHint}</p>
+          <div className="p-16 flex flex-col items-center text-center">
+            <div className="w-14 h-14 bg-sand-100 rounded-3xl flex items-center justify-center mb-3">
+              <Package size={24} className="text-sand-300" />
+            </div>
+            <p className="font-display text-lg font-semibold text-ink">{t.noProductsFound}</p>
+            <p className="text-sm text-sand-400 mt-1">{t.noProductsHint}</p>
           </div>
         ) : (
           <>
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-100 text-left">
-                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">
-                    {t.product}
-                  </th>
-                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">
-                    {t.location}
-                  </th>
-                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">
-                    {t.category}
-                  </th>
-                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide text-right">
-                    {t.stock}
-                  </th>
-                  <th className="px-5 py-3 font-medium text-slate-500 text-xs uppercase tracking-wide">
-                    {t.status}
-                  </th>
+                <tr className="border-b border-sand-200/70 text-left bg-paper-soft/60">
+                  {[t.product, t.location, t.category].map((h) => (
+                    <th key={h} className="px-6 py-3.5 panel-title font-semibold">
+                      {h}
+                    </th>
+                  ))}
+                  <th className="px-6 py-3.5 panel-title font-semibold text-right">{t.stock}</th>
+                  <th className="px-6 py-3.5 panel-title font-semibold">{t.status}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-sand-200/60">
                 {filtered.map((p) => {
                   const isLow = p.quantity <= p.minQuantity;
+                  const isOut = p.quantity === 0;
                   return (
                     <tr
                       key={p.id}
                       onClick={() => navigate(`/inventory/${p.id}`)}
-                      className="hover:bg-slate-50 transition-colors cursor-pointer"
+                      className="hover:bg-jade-50/40 transition-colors cursor-pointer group"
                     >
-                      <td className="px-5 py-3.5">
-                        <span className="font-medium text-slate-900">{p.name}</span>
+                      <td className="px-6 py-3.5">
+                        <span className="font-semibold text-ink group-hover:text-jade-700 transition-colors">
+                          {p.name}
+                        </span>
                       </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-1 text-slate-500">
+                      <td className="px-6 py-3.5">
+                        <div className="flex items-center gap-1.5 text-sand-500">
                           <MapPin size={12} />
-                          <span>{p.location}</span>
+                          <span className="text-sm">{p.location}</span>
                         </div>
                       </td>
-                      <td className="px-5 py-3.5">
+                      <td className="px-6 py-3.5">
                         <span className="badge-cat">{p.category}</span>
                       </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <span
-                          className={`font-medium ${isLow ? "text-red-500" : "text-slate-900"}`}
-                        >
-                          {p.quantity} {p.unit}
+                      <td className="px-6 py-3.5 text-right">
+                        <span className={`font-semibold tnum ${isLow ? "text-coral-500" : "text-ink"}`}>
+                          {p.quantity} <span className="font-normal text-sand-400 text-xs">{p.unit}</span>
                         </span>
-                        {isLow && (
-                          <AlertTriangle size={12} className="inline ml-1 text-amber-400" />
+                        {isLow && !isOut && (
+                          <AlertTriangle size={11} className="inline ml-1.5 text-gold-400" />
                         )}
                       </td>
-                      <td className="px-5 py-3.5">
-                        {p.quantity === 0 ? (
-                          <span className="badge-low">{t.badgeOut}</span>
+                      <td className="px-6 py-3.5">
+                        {isOut ? (
+                          <span className="badge-out">{t.badgeOut}</span>
                         ) : isLow ? (
                           <span className="badge-low">{t.badgeLow}</span>
                         ) : (

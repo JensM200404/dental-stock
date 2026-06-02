@@ -28,12 +28,12 @@ export default function PasswordInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         autoComplete={autoComplete}
-        className={`input pr-10 ${className ?? ""}`}
+        className={`input pr-11 ${className ?? ""}`}
       />
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+        className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-sand-400 hover:text-ink hover:bg-sand-100 transition-colors"
         title={visible ? t.hidePassword : t.showPassword}
         tabIndex={-1}
       >

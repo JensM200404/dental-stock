@@ -1,5 +1,6 @@
-import { X, AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useLang } from "../i18n/LangContext";
+import Modal from "./Modal";
 
 interface Props {
   open: boolean;
@@ -11,27 +12,21 @@ interface Props {
 
 export default function ConfirmDialog({ open, message, onConfirm, onCancel, confirmLabel }: Props) {
   const { t } = useLang();
-  if (!open) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="card w-full max-w-sm p-6">
+    <Modal open={open} onClose={onCancel} size="max-w-sm" bare>
+      <div className="p-6">
         <div className="flex items-start gap-4">
-          <div className="w-10 h-10 bg-red-50 rounded-xl flex items-center justify-center flex-shrink-0">
-            <AlertTriangle size={18} className="text-red-500" />
+          <div className="w-11 h-11 bg-coral-50 border border-coral-100 rounded-2xl flex items-center justify-center flex-shrink-0">
+            <AlertTriangle size={19} className="text-coral-500" />
           </div>
-          <div className="flex-1">
-            <p className="text-sm font-medium text-slate-900">{message}</p>
+          <div className="flex-1 pt-0.5">
+            <h3 className="font-display text-base font-semibold text-ink leading-snug">{message}</h3>
+            <p className="text-xs text-sand-500 mt-1">{t.cannotBeUndone}</p>
           </div>
-          <button
-            onClick={onCancel}
-            className="text-slate-400 hover:text-slate-600 transition-colors flex-shrink-0"
-          >
-            <X size={16} />
-          </button>
         </div>
-        <div className="flex gap-2 justify-end mt-5">
-          <button onClick={onCancel} className="btn-ghost">
+        <div className="flex gap-2 justify-end mt-6">
+          <button onClick={onCancel} className="btn-ghost" autoFocus>
             {t.confirmCancel}
           </button>
           <button onClick={onConfirm} className="btn-danger">
@@ -39,6 +34,6 @@ export default function ConfirmDialog({ open, message, onConfirm, onCancel, conf
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

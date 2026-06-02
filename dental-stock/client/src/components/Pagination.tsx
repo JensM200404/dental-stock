@@ -14,7 +14,6 @@ export default function Pagination({ page, totalPages, total, limit, onPage }: P
   const from = (page - 1) * limit + 1;
   const to = Math.min(page * limit, total);
 
-  // Build page number array with ellipsis
   const pages: (number | "...")[] = [];
   if (totalPages <= 7) {
     for (let i = 1; i <= totalPages; i++) pages.push(i);
@@ -27,25 +26,26 @@ export default function Pagination({ page, totalPages, total, limit, onPage }: P
   }
 
   return (
-    <div className="flex items-center justify-between px-5 py-3 border-t border-slate-100 bg-slate-50/50">
-      <p className="text-xs text-slate-400">
-        {from}–{to} of {total}
+    <div className="flex items-center justify-between px-5 py-3.5 border-t border-sand-200/70 bg-paper-soft/50">
+      <p className="text-xs text-sand-500 tnum font-mono">
+        {from}–{to} <span className="text-sand-300">/</span> {total}
       </p>
 
       <div className="flex items-center gap-1">
         <button
           onClick={() => onPage(page - 1)}
           disabled={page === 1}
-          className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="w-8 h-8 flex items-center justify-center rounded-lg text-sand-500 hover:bg-sand-200 hover:text-ink disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+          aria-label="Previous page"
         >
-          <ChevronLeft size={14} />
+          <ChevronLeft size={15} />
         </button>
 
         {pages.map((p, i) =>
           p === "..." ? (
             <span
               key={`ellipsis-${i}`}
-              className="w-7 h-7 flex items-center justify-center text-xs text-slate-400"
+              className="w-8 h-8 flex items-center justify-center text-xs text-sand-300"
             >
               …
             </span>
@@ -53,8 +53,10 @@ export default function Pagination({ page, totalPages, total, limit, onPage }: P
             <button
               key={p}
               onClick={() => onPage(p)}
-              className={`w-7 h-7 flex items-center justify-center rounded-lg text-xs font-medium transition-colors ${
-                p === page ? "bg-sky-500 text-white" : "text-slate-600 hover:bg-slate-200"
+              className={`w-8 h-8 flex items-center justify-center rounded-lg text-xs font-semibold font-mono tnum transition-all ${
+                p === page
+                  ? "bg-ink text-white shadow-soft"
+                  : "text-sand-600 hover:bg-sand-200 hover:text-ink"
               }`}
             >
               {p}
@@ -65,9 +67,10 @@ export default function Pagination({ page, totalPages, total, limit, onPage }: P
         <button
           onClick={() => onPage(page + 1)}
           disabled={page === totalPages}
-          className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="w-8 h-8 flex items-center justify-center rounded-lg text-sand-500 hover:bg-sand-200 hover:text-ink disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+          aria-label="Next page"
         >
-          <ChevronRight size={14} />
+          <ChevronRight size={15} />
         </button>
       </div>
     </div>

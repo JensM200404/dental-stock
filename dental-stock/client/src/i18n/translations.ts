@@ -158,6 +158,13 @@ export const translations = {
     tempPassword: "Temporary password",
     userCreated: "User created successfully.",
     stockStatus: "Stock status",
+    cannotBeUndone: "This action cannot be undone.",
+    newTotal: "New total",
+    welcomeBack: "Welcome back",
+    signInToContinue: "Sign in to manage your inventory",
+    overview: "Overview",
+    noUsersYet: "No users yet",
+    nameLabel: "Name",
   },
   nl: {
     passwordSameError: "Nieuw wachtwoord moet anders zijn dan je huidige wachtwoord.",
@@ -320,6 +327,13 @@ export const translations = {
     tempPassword: "Tijdelijk wachtwoord",
     userCreated: "Gebruiker succesvol aangemaakt.",
     stockStatus: "Voorraadstatus",
+    cannotBeUndone: "Deze actie kan niet ongedaan worden gemaakt.",
+    newTotal: "Nieuw totaal",
+    welcomeBack: "Welkom terug",
+    signInToContinue: "Log in om je voorraad te beheren",
+    overview: "Overzicht",
+    noUsersYet: "Nog geen gebruikers",
+    nameLabel: "Naam",
   },
 };
 
