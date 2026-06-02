@@ -26,7 +26,7 @@ app.use(
   })
 );
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 app.use(requestLogger);
 
@@ -50,6 +50,15 @@ app.use("/api/admin", authMiddleware, adminMiddleware, adminRouter);
 app.get("/api/health", (_req, res) => {
   logger.info("Health check");
   res.json({ status: "ok" });
+});
+
+process.on("unhandledRejection", (reason) => {
+  logger.error("Unhandled rejection", { reason: String(reason) });
+});
+
+process.on("uncaughtException", (err) => {
+  logger.error("Uncaught exception", { error: String(err) });
+  process.exit(1);
 });
 
 app.listen(PORT, () => {

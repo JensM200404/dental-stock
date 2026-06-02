@@ -6,7 +6,7 @@ import {
   text,
   timestamp,
   pgEnum,
-  boolean,
+  index,
   primaryKey,
 } from "drizzle-orm/pg-core";
 
@@ -34,7 +34,9 @@ export const categories = pgTable("categories", {
 export const products = pgTable("products", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
-  category: varchar("category", { length: 100 }).notNull(),
+  categoryId: integer("category_id")
+    .notNull()
+    .references(() => categories.id, { onDelete: "restrict" }),
   quantity: integer("quantity").notNull().default(0),
   minQuantity: integer("min_quantity").notNull().default(5),
   unit: varchar("unit", { length: 50 }).notNull().default("pcs"),
@@ -60,17 +62,24 @@ export const userPins = pgTable(
   })
 );
 
-export const stockMovements = pgTable("stock_movements", {
-  id: serial("id").primaryKey(),
-  productId: integer("product_id")
-    .notNull()
-    .references(() => products.id, { onDelete: "cascade" }),
-  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
-  type: movementTypeEnum("type").notNull(),
-  quantity: integer("quantity").notNull(),
-  note: text("note"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+export const stockMovements = pgTable(
+  "stock_movements",
+  {
+    id: serial("id").primaryKey(),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    type: movementTypeEnum("type").notNull(),
+    quantity: integer("quantity").notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    productIdx: index("idx_movements_product_id").on(t.productId),
+    userIdx: index("idx_movements_user_id").on(t.userId),
+  })
+);
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;

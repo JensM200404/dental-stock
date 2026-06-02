@@ -1,40 +1,49 @@
 import { Router, Request, Response } from "express";
 import { eq, desc, sql, and, count } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { products, stockMovements, users, userPins, NewProduct } from "../db/schema.js";
+import { products, stockMovements, users, userPins, categories } from "../db/schema.js";
 import { logger } from "../logger.js";
 import { AuthRequest } from "../middleware/auth.js";
 
 const router = Router();
 
-// GET /api/products?page=1&limit=10
+// Shared select shape — joins category name so frontend API stays unchanged
+const productSelect = (userId: number) => ({
+  id: products.id,
+  name: products.name,
+  categoryId: products.categoryId,
+  category: categories.name,
+  quantity: products.quantity,
+  minQuantity: products.minQuantity,
+  unit: products.unit,
+  location: products.location,
+  notes: products.notes,
+  createdAt: products.createdAt,
+  updatedAt: products.updatedAt,
+  pinned: sql<boolean>`CASE WHEN ${userPins.userId} IS NOT NULL THEN true ELSE false END`,
+});
+
+function withJoins(query: any, userId: number) {
+  return query
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .leftJoin(userPins, and(eq(userPins.productId, products.id), eq(userPins.userId, userId)));
+}
+
+// GET /api/products?page=1&limit=15
 router.get("/", async (req: AuthRequest, res: Response) => {
   try {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
-    const limit = Math.min(100, parseInt(req.query.limit as string) || 10);
+    const limit = Math.min(100, parseInt(req.query.limit as string) || 15);
     const offset = (page - 1) * limit;
 
     logger.info("Fetching products", { page, limit, userId: req.userId });
 
-    // Get total count
     const [{ value: total }] = await db.select({ value: count() }).from(products);
 
-    // Get page of products with pinned status for current user
     const rows = await db
-      .select({
-        id: products.id,
-        name: products.name,
-        category: products.category,
-        quantity: products.quantity,
-        minQuantity: products.minQuantity,
-        unit: products.unit,
-        location: products.location,
-        notes: products.notes,
-        createdAt: products.createdAt,
-        updatedAt: products.updatedAt,
-        pinned: sql<boolean>`CASE WHEN ${userPins.userId} IS NOT NULL THEN true ELSE false END`,
-      })
+      .select(productSelect(req.userId!))
       .from(products)
+      .innerJoin(categories, eq(products.categoryId, categories.id))
       .leftJoin(
         userPins,
         and(eq(userPins.productId, products.id), eq(userPins.userId, req.userId!))
@@ -63,21 +72,11 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 router.get("/all", async (req: AuthRequest, res: Response) => {
   try {
     logger.info("Fetching all products (unpaginated)", { userId: req.userId });
+
     const rows = await db
-      .select({
-        id: products.id,
-        name: products.name,
-        category: products.category,
-        quantity: products.quantity,
-        minQuantity: products.minQuantity,
-        unit: products.unit,
-        location: products.location,
-        notes: products.notes,
-        createdAt: products.createdAt,
-        updatedAt: products.updatedAt,
-        pinned: sql<boolean>`CASE WHEN ${userPins.userId} IS NOT NULL THEN true ELSE false END`,
-      })
+      .select(productSelect(req.userId!))
       .from(products)
+      .innerJoin(categories, eq(products.categoryId, categories.id))
       .leftJoin(
         userPins,
         and(eq(userPins.productId, products.id), eq(userPins.userId, req.userId!))
@@ -99,20 +98,9 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
     logger.info(`Fetching product`, { id });
 
     const [row] = await db
-      .select({
-        id: products.id,
-        name: products.name,
-        category: products.category,
-        quantity: products.quantity,
-        minQuantity: products.minQuantity,
-        unit: products.unit,
-        location: products.location,
-        notes: products.notes,
-        createdAt: products.createdAt,
-        updatedAt: products.updatedAt,
-        pinned: sql<boolean>`CASE WHEN ${userPins.userId} IS NOT NULL THEN true ELSE false END`,
-      })
+      .select(productSelect(req.userId!))
       .from(products)
+      .innerJoin(categories, eq(products.categoryId, categories.id))
       .leftJoin(
         userPins,
         and(eq(userPins.productId, products.id), eq(userPins.userId, req.userId!))
@@ -125,9 +113,8 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
       return;
     }
 
-    // Paginated movements
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
-    const limit = 10;
+    const limit = 15;
     const offset = (page - 1) * limit;
 
     const [{ value: totalMovements }] = await db
@@ -171,11 +158,31 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   }
 });
 
+// POST /api/products — expects categoryId
 router.post("/", async (req: Request, res: Response) => {
   try {
-    const data = req.body as NewProduct;
-    logger.info(`Creating product`, { name: data.name, category: data.category });
-    const [created] = await db.insert(products).values(data).returning();
+    const { name, categoryId, quantity, minQuantity, unit, location, notes } = req.body as {
+      name: string;
+      categoryId: number;
+      quantity: number;
+      minQuantity: number;
+      unit: string;
+      location: string;
+      notes?: string;
+    };
+    logger.info(`Creating product`, { name, categoryId });
+    const [created] = await db
+      .insert(products)
+      .values({
+        name,
+        categoryId,
+        quantity,
+        minQuantity,
+        unit,
+        location,
+        notes: notes ?? null,
+      })
+      .returning();
     logger.info(`Product created`, { id: created.id, name: created.name });
     res.status(201).json(created);
   } catch (err) {
@@ -184,14 +191,32 @@ router.post("/", async (req: Request, res: Response) => {
   }
 });
 
+// PUT /api/products/:id
 router.put("/:id", async (req: Request, res: Response) => {
   try {
     const id = parseInt(req.params.id);
-    const data = req.body as Partial<NewProduct>;
-    logger.info(`Updating product`, { id, fields: Object.keys(data) });
+    const { name, categoryId, quantity, minQuantity, unit, location, notes } = req.body as {
+      name?: string;
+      categoryId?: number;
+      quantity?: number;
+      minQuantity?: number;
+      unit?: string;
+      location?: string;
+      notes?: string | null;
+    };
+    logger.info(`Updating product`, { id });
     const [updated] = await db
       .update(products)
-      .set({ ...data, updatedAt: new Date() })
+      .set({
+        name,
+        categoryId,
+        quantity,
+        minQuantity,
+        unit,
+        location,
+        notes,
+        updatedAt: new Date(),
+      })
       .where(eq(products.id, id))
       .returning();
     if (!updated) {
@@ -249,9 +274,13 @@ router.post("/:id/adjust", async (req: AuthRequest, res: Response) => {
       .set({ quantity: newQuantity, updatedAt: new Date() })
       .where(eq(products.id, id))
       .returning();
-    await db
-      .insert(stockMovements)
-      .values({ productId: id, userId: req.userId ?? null, type, quantity, note: note ?? null });
+    await db.insert(stockMovements).values({
+      productId: id,
+      userId: req.userId ?? null,
+      type,
+      quantity,
+      note: note ?? null,
+    });
     res.json(updated);
   } catch (err) {
     logger.error("Failed to adjust stock", { id: req.params.id, error: String(err) });
@@ -259,7 +288,6 @@ router.post("/:id/adjust", async (req: AuthRequest, res: Response) => {
   }
 });
 
-// PATCH /api/products/:id/pin — toggle per-user pin
 router.patch("/:id/pin", async (req: AuthRequest, res: Response) => {
   try {
     const productId = parseInt(req.params.id);
@@ -280,7 +308,6 @@ router.patch("/:id/pin", async (req: AuthRequest, res: Response) => {
       await db.insert(userPins).values({ productId, userId });
       logger.info(`Pin added`, { productId, userId });
     }
-
     res.json({ pinned: !existing });
   } catch (err) {
     logger.error("Failed to toggle pin", { error: String(err) });

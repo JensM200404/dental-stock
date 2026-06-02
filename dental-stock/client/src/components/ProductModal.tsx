@@ -16,7 +16,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
   const { t } = useLang();
   const [form, setForm] = useState({
     name: "",
-    category: "",
+    categoryId: 0,
     quantity: 0,
     minQuantity: 5,
     unit: "pcs",
@@ -40,7 +40,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
     if (initial) {
       setForm({
         name: initial.name,
-        category: initial.category,
+        categoryId: initial.categoryId,
         quantity: initial.quantity,
         minQuantity: initial.minQuantity,
         unit: initial.unit,
@@ -50,7 +50,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
     } else {
       setForm({
         name: "",
-        category: "",
+        categoryId: 0,
         quantity: 0,
         minQuantity: 5,
         unit: "pcs",
@@ -64,8 +64,8 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
   }, [initial, open]);
 
   useEffect(() => {
-    if (categories.length > 0 && !form.category) {
-      setForm((f) => ({ ...f, category: categories[0].name }));
+    if (categories.length > 0 && !form.categoryId) {
+      setForm((f) => ({ ...f, categoryId: categories[0].id }));
     }
   }, [categories]);
 
@@ -77,12 +77,16 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
     try {
       const res = await categoriesApi.create(newCatName.trim());
       await fetchCategories();
-      setForm((f) => ({ ...f, category: res.data.name }));
+      setForm((f) => ({ ...f, categoryId: res.data.id }));
       setNewCatName("");
       setAddingCat(false);
     } catch (err: any) {
       if (err?.response?.status === 409) {
-        setForm((f) => ({ ...f, category: newCatName.trim() }));
+        // find the category id from the list
+        const existing = categories.find(
+          (c) => c.name.toLowerCase() === newCatName.trim().toLowerCase()
+        );
+        if (existing) setForm((f) => ({ ...f, categoryId: existing.id }));
         setNewCatName("");
         setAddingCat(false);
       }
@@ -97,17 +101,24 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
       setError(t.nameLocationRequired);
       return;
     }
-    if (!form.category) {
+    if (!form.categoryId) {
       setError(t.selectCategory);
       return;
     }
     setLoading(true);
     setError("");
     try {
-      await onSave({ ...form, notes: form.notes || null } as Omit<
-        Product,
-        "id" | "createdAt" | "updatedAt"
-      >);
+      await onSave({
+        name: form.name,
+        categoryId: form.categoryId,
+        category: categories.find((c) => c.id === form.categoryId)?.name ?? "",
+        quantity: form.quantity,
+        minQuantity: form.minQuantity,
+        unit: form.unit,
+        location: form.location,
+        notes: form.notes || null,
+        pinned: false,
+      } as Omit<Product, "id" | "createdAt" | "updatedAt">);
       onClose();
     } catch {
       setError(t.failedSave);
@@ -151,11 +162,12 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
                 <div className="flex gap-2">
                   <select
                     className="input"
-                    value={form.category}
-                    onChange={(e) => set("category", e.target.value)}
+                    value={form.categoryId}
+                    onChange={(e) => set("categoryId", parseInt(e.target.value))}
                   >
                     {categories.map((c) => (
-                      <option key={c.id} value={c.name}>
+                      <option key={c.id} value={c.id}>
+                        {" "}
                         {c.name}
                       </option>
                     ))}

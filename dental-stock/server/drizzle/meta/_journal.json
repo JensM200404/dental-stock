@@ -8,6 +8,13 @@
       "when": 1779133026996,
       "tag": "0000_oval_yellow_claw",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1780408846237,
+      "tag": "0001_outstanding_puff_adder",
+      "breakpoints": true
     }
   ]
 }

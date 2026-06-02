@@ -203,8 +203,23 @@ async function seed() {
   console.log("🌱 Seeding database...");
   await db.delete(products);
   await db.delete(categories);
-  await db.insert(categories).values(seedCategories.map((name) => ({ name })));
-  await db.insert(products).values(seedProducts);
+
+  // Insert categories and get their IDs back
+  const insertedCategories = await db
+    .insert(categories)
+    .values(seedCategories.map((name) => ({ name })))
+    .returning();
+
+  // Build a name → id map
+  const catMap = Object.fromEntries(insertedCategories.map((c) => [c.name, c.id]));
+
+  // Replace category string with categoryId
+  const productsWithIds = seedProducts.map(({ category, ...rest }) => ({
+    ...rest,
+    categoryId: catMap[category],
+  }));
+
+  await db.insert(products).values(productsWithIds);
   console.log("✅ Done! Seeded categories and 20 products.");
   process.exit(0);
 }
