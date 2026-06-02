@@ -14,7 +14,7 @@ A dental clinic inventory management system built with React, Node.js, PostgreSQ
 | Backend | Node.js + Express + TypeScript |
 | Database | PostgreSQL |
 | ORM | Drizzle ORM |
-| Auth | JWT + bcrypt |
+| Auth | JWT + bcrypt + HttpOnly cookies |
 | Email | Resend |
 | Containerization | Docker + Docker Compose |
 
@@ -26,7 +26,7 @@ A dental clinic inventory management system built with React, Node.js, PostgreSQ
 dental-stock/
 ├── client/                        # React frontend (Vite, port 5173)
 │   └── src/
-│       ├── api.ts                 # All API calls (axios)
+│       ├── api.ts                 # All API calls (axios, withCredentials)
 │       ├── AuthContext.tsx        # Auth state (login, logout)
 │       ├── App.tsx                # Routes + providers
 │       ├── main.tsx               # Entry point, TanStack Query setup
@@ -35,7 +35,8 @@ dental-stock/
 │       │   ├── Pagination.tsx     # Shared pagination component
 │       │   ├── ProductModal.tsx   # Add/edit product form
 │       │   ├── AdjustModal.tsx    # Stock adjustment form
-│       │   ├── ConfirmDialog.tsx  # Confirmation modal (replaces window.confirm)
+│       │   ├── ConfirmDialog.tsx  # Confirmation modal
+│       │   ├── PasswordInput.tsx  # Password field with show/hide toggle
 │       │   └── Toast.tsx          # Toast notification system
 │       ├── pages/
 │       │   ├── DashboardPage.tsx
@@ -51,7 +52,7 @@ dental-stock/
 ├── server/                        # Express backend (port 3001)
 │   ├── drizzle/                   # Auto-generated migration files (commit these)
 │   ├── src/
-│   │   ├── index.ts               # Server entry, route registration
+│   │   ├── index.ts               # Server entry, middleware, route registration
 │   │   ├── logger.ts              # Colored terminal logger
 │   │   ├── email.ts               # Resend email service (EN + NL)
 │   │   ├── seed.ts                # Database seeder (20 demo products)
@@ -59,10 +60,10 @@ dental-stock/
 │   │   │   ├── schema.ts          # Drizzle table definitions
 │   │   │   └── index.ts           # DB connection
 │   │   ├── middleware/
-│   │   │   ├── auth.ts            # JWT validation, role checking
+│   │   │   ├── auth.ts            # JWT cookie validation, role checking
 │   │   │   └── requestLogger.ts   # Logs every request 3 times
 │   │   └── routes/
-│   │       ├── auth.ts            # Login, profile, password change
+│   │       ├── auth.ts            # Login, logout, profile, password change
 │   │       ├── products.ts        # CRUD + stock adjust + pin
 │   │       ├── categories.ts      # Category management
 │   │       ├── movements.ts       # Personal movement history
@@ -72,9 +73,10 @@ dental-stock/
 │
 ├── Dockerfile.server
 ├── Dockerfile.client
-├── nginx-client.conf              # Nginx config for serving the React SPA
+├── nginx-client.conf
 ├── docker-compose.yaml
-└── .env.example                   # Root env template (used by Docker)
+├── .gitignore
+└── .env.example
 ```
 
 ---
@@ -115,7 +117,7 @@ npm install
 npm run dev        # server on :3001, client on :5173
 ```
 
-Open `http://localhost:5173` and log in. The first registered account is admin — create it directly in the database or temporarily re-enable `/register` in `auth.ts` and `App.tsx`.
+Open `http://localhost:5173`. The first user account must be created by running the seed or by temporarily adding a user directly via psql/pgAdmin.
 
 ---
 
@@ -123,17 +125,15 @@ Open `http://localhost:5173` and log in. The first registered account is admin �
 
 ```bash
 cp .env.example .env
-# Fill in all values in .env
+# Fill in all values
 docker compose up --build -d
 
-# Run migrations (first time only)
+# First time only
 docker compose exec server npm run migrate
-
-# Seed demo data (optional)
-docker compose exec server npm run seed
+docker compose exec server npm run seed   # optional
 ```
 
-App runs on `http://localhost`, API on `http://localhost:3001`.
+App on `http://localhost`, API on `http://localhost:3001`.
 
 ### Updating after code changes
 ```bash
@@ -147,7 +147,7 @@ docker compose exec server npm run migrate
 
 ## Environment Variables
 
-### Root `.env` — used by Docker
+### Root `.env` — Docker
 ```env
 DB_USER=dental
 DB_PASSWORD=your_strong_password
@@ -158,7 +158,7 @@ RESEND_API_KEY=re_xxxxxxxxxx
 EMAIL_FROM=noreply@yourdomain.com
 ```
 
-### `server/.env` — used for local development
+### `server/.env` — local dev
 ```env
 DATABASE_URL=postgresql://youruser@localhost:5432/dental_stock
 JWT_SECRET=minimum_32_character_random_string
@@ -183,9 +183,50 @@ Commit the `drizzle/` folder — it is the source of truth for schema history.
 
 ---
 
+## Security
+
+### Authentication
+- JWT tokens stored as **HttpOnly cookies** — not accessible by JavaScript, protected against XSS
+- Cookies are `SameSite=lax` for CSRF protection
+- Cookies are `Secure` in production (HTTPS only)
+- Tokens expire after 7 days
+- Logout calls the server to clear the cookie server-side
+
+### Passwords
+- Hashed with **bcrypt** (cost factor 12)
+- Minimum 8 characters, must include uppercase, number, and special character
+- Cannot reuse current password
+- Password hash never returned in any API response
+
+### Rate limiting
+- Login endpoint limited to **10 attempts per IP per 15 minutes**
+- Returns HTTP 429 with a translated error message when exceeded
+- Blocks all login attempts from that IP (including correct passwords) until the window resets
+- Rate limiter is registered after CORS middleware so 429 responses reach the browser correctly
+
+### HTTP headers
+- **Helmet** sets secure response headers on every request:
+  - `X-Frame-Options: DENY` — prevents clickjacking via iframes
+  - `X-Content-Type-Options: nosniff` — prevents MIME-type sniffing
+  - `Strict-Transport-Security` — enforces HTTPS once enabled
+  - `Content-Security-Policy` — controls allowed resource origins
+  - And ~10 more headers automatically
+
+### Access control
+- All API routes (except login) require a valid JWT cookie
+- Admin routes additionally require `role === "admin"` in the token
+- No public registration — only admins can create accounts
+- CORS locked to `CLIENT_URL` environment variable
+
+### What to add before a public-facing deployment
+- HTTPS via Caddy or Let's Encrypt (see hosting section)
+- Consider moving user display data out of localStorage into a `/me` call on app load
+
+---
+
 ## Pagination
 
-Page size is 15 rows. To change it, update in two places that must match:
+Page size is 15 rows. To change it, update two places that must match:
 
 - **Frontend** — `client/src/api.ts`: `list: (page = 1, limit = 15)`
 - **Backend** — `server/src/routes/products.ts`, `movements.ts`, `admin.ts`: `const limit = 15`
@@ -195,12 +236,10 @@ Page size is 15 rows. To change it, update in two places that must match:
 ## Authentication & Accounts
 
 - No public registration — only admins can create accounts via the Users page
-- First-ever account must be created directly (see setup note above)
-- Admin creates accounts with a temporary password; user changes it on their profile
+- Admin sets a temporary password when creating an account
 - Welcome email sent in the admin's current UI language (EN or NL)
-- JWT tokens expire after 7 days
-- Passwords require: 8+ characters, 1 uppercase, 1 number, 1 special character
-- Cannot change password to the same password
+- New user logs in and changes password via their profile page
+- JWT tokens expire after 7 days and are stored in HttpOnly cookies
 
 ---
 
@@ -208,26 +247,27 @@ Page size is 15 rows. To change it, update in two places that must match:
 
 - **Inventory management** — add, edit, delete products with category, location, unit, min. threshold
 - **Stock adjustments** — use/restock/adjust with note, logged with timestamp and user name
-- **Per-user pinning** — each user pins their own products; pins are not shared
-- **Low stock alerts** — dashboard highlights items below minimum threshold with pagination
-- **Stock status chart** — donut chart on dashboard showing ok/low/out-of-stock breakdown
+- **Per-user pinning** — each user pins their own products; pins are not shared between users
+- **Low stock alerts** — dashboard highlights items below minimum threshold
+- **Stock status chart** — donut chart on dashboard (ok / low / out of stock)
 - **Export to Excel** — full inventory as `.xlsx` with translated headers
 - **Global search** — instant search across all products from the dashboard
 - **Multi-language** — English and Dutch; preference saved per browser; emails sent in user's language
 - **Admin panel** — create/delete users, promote/demote to admin
 - **Profile page** — edit name/phone, change password, personal movement history
+- **Password visibility toggle** — show/hide button on all password fields
 - **Toast notifications** — success/error feedback for all actions, fully translated
-- **Confirm dialogs** — styled confirmation modals for destructive actions
+- **Confirm dialogs** — styled confirmation modals for all destructive actions
 - **Pagination** — all tables paginate at 15 rows using TanStack Query
 - **Request logging** — every API request logged 3× (received → action → result)
-- **Docker support** — single `docker compose up --build -d` to run everything
+- **Docker support** — single command to run everything
 
 ---
 
 ## Password Requirements
 
-Minimum 8 characters, must include:
+- Minimum 8 characters
 - At least one uppercase letter (A–Z)
 - At least one number (0–9)
 - At least one special character (!@#$%^&* etc.)
-- Must differ from the current password
+- Must differ from the current password.
