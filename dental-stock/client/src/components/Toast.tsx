@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode, useCallback } from "react";
 import { Check, AlertCircle, X } from "lucide-react";
+import { useLang } from "../i18n/LangContext";
 
 interface Toast {
   id: number;
@@ -18,6 +19,7 @@ let nextId = 0;
 const DURATION = 4000;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useLang();
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const remove = useCallback((id: number) => {
@@ -67,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <button
                   onClick={() => remove(toast.id)}
                   className="text-sand-400 hover:text-ink transition-colors flex-shrink-0 p-1 rounded-lg hover:bg-sand-100"
-                  aria-label="Dismiss"
+                  aria-label={t.dismiss}
                 >
                   <X size={13} />
                 </button>

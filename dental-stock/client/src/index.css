@@ -143,6 +143,39 @@
   .badge-ok {
     @apply inline-flex items-center gap-1 text-[11px] font-semibold bg-jade-50 text-jade-700 px-2 py-0.5 rounded-full border border-jade-100;
   }
+  /* ----- Location (primary lookup info) ----- */
+  .loc-tag {
+    @apply inline-flex items-center gap-1.5 max-w-full text-sm font-semibold bg-jade-50 text-jade-800
+      px-2.5 py-1 rounded-lg border border-jade-200;
+  }
+  .loc-tag-sm {
+    @apply text-xs gap-1 px-2 py-0.5 rounded-md;
+  }
+  .loc-step-lg {
+    @apply font-display text-3xl font-semibold text-ink leading-tight;
+  }
+  .loc-step-lg-spot {
+    @apply text-jade-700;
+  }
+  /* Area tile on the storage map */
+  .area-tile {
+    @apply card p-5 text-left transition-all duration-200 hover:border-jade-300 hover:shadow-lift hover:-translate-y-0.5;
+  }
+  /* Segmented view toggle */
+  .seg {
+    @apply relative inline-grid grid-cols-2 p-1 rounded-xl bg-sand-100 border border-sand-200/70;
+  }
+  .seg-pill {
+    @apply absolute top-1 bottom-1 left-1 rounded-lg bg-paper-card shadow-soft;
+    width: calc(50% - 0.25rem);
+    transition: transform 320ms var(--ease-out);
+  }
+  .seg-btn {
+    @apply relative z-[1] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold text-sand-500 transition-colors duration-200;
+  }
+  .seg-btn-active {
+    @apply text-ink;
+  }
   .badge-cat {
     @apply inline-flex items-center text-[11px] font-semibold bg-sand-100 text-sand-600 px-2 py-0.5 rounded-full border border-sand-200/60;
   }
@@ -250,6 +283,16 @@
   from { stroke-dashoffset: var(--circ); }
   to { stroke-dashoffset: var(--target); }
 }
+@keyframes pinDrop {
+  0% { opacity: 0; transform: translateY(-18px) scale(0.8); }
+  60% { opacity: 1; transform: translateY(2px) scale(1.04); }
+  80% { transform: translateY(-1px) scale(0.99); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes pinPing {
+  0% { opacity: 0.55; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.7); }
+}
 @keyframes growBar {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
@@ -268,6 +311,26 @@
   animation-delay: var(--d, 0ms);
 }
 
+/* quicker stagger for content that re-renders while typing/filtering */
+.reveal-fast {
+  animation: revealUp 0.32s var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* location pin: drops in, then sends out a single ripple */
+.pin-drop { animation: pinDrop 0.6s var(--ease-out) both; animation-delay: var(--d, 0ms); }
+.pin-ping { position: relative; }
+.pin-ping::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid #2FB489;
+  animation: pinPing 0.9s var(--ease-out) both;
+  animation-delay: calc(var(--d, 0ms) + 450ms);
+  pointer-events: none;
+}
+
 .pulse-dot { animation: pulseDot 1.8s ease-in-out infinite; }
 .grow-bar { transform-origin: left; animation: growBar 0.7s var(--ease-out) both; animation-delay: var(--d, 0ms); }
 
@@ -282,6 +345,7 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;

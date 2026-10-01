@@ -30,6 +30,7 @@ router.get("/mine", async (req: AuthRequest, res: Response) => {
         productId: stockMovements.productId,
         productName: products.name,
         productUnit: products.unit,
+        productLocation: products.location,
       })
       .from(stockMovements)
       .innerJoin(products, eq(stockMovements.productId, products.id))

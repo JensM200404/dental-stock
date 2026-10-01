@@ -3,15 +3,18 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { productsApi, type Product } from "../api";
 import { useLang } from "../i18n/LangContext";
-import { ArrowLeft, MapPin, Pencil, Trash2, Plus, Minus, RefreshCw, Pin, User } from "lucide-react";
+import { ArrowLeft, MapPin, Pencil, Trash2, Plus, Minus, RefreshCw, Pin, User, ChevronRight } from "lucide-react";
 import ProductModal from "../components/ProductModal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
 import AdjustModal from "../components/AdjustModal";
 import Pagination from "../components/Pagination";
+import LocationTag from "../components/LocationTag";
+import StockBadge from "../components/StockBadge";
+import { parseLocation, sameArea, sameLocation } from "../location";
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleString("en-GB", {
+function formatDate(iso: string, locale: string) {
+  return new Date(iso).toLocaleString(locale, {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -35,6 +38,12 @@ export default function ProductDetailPage() {
   const { data, isLoading } = useQuery({
     queryKey: ["product", id, movPage],
     queryFn: () => productsApi.get(parseInt(id!), movPage),
+    select: (res) => res.data,
+  });
+
+  const { data: allProducts = [] } = useQuery({
+    queryKey: ["products-all"],
+    queryFn: () => productsApi.listAll(),
     select: (res) => res.data,
   });
 
@@ -101,13 +110,20 @@ export default function ProductDetailPage() {
         <div className="skeleton h-48 w-full" />
       </div>
     );
-  if (!product) return <div className="text-sand-500">Product not found.</div>;
+  if (!product) return <div className="text-sand-500">{t.productNotFound}</div>;
 
   const isLow = product.quantity <= product.minQuantity;
   const fillPct = Math.min(100, (product.quantity / Math.max(product.minQuantity * 2, 1)) * 100);
 
+  const { area } = parseLocation(product.location);
+  const others = allProducts.filter((p) => p.id !== product.id);
+  const sameSpot = others.filter((p) => sameLocation(p.location, product.location));
+  const sameAreaOther = others.filter(
+    (p) => sameArea(p.location, product.location) && !sameLocation(p.location, product.location)
+  );
+
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-4xl space-y-6">
       <Link
         to="/inventory"
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-sand-500 hover:text-jade-700 transition-colors group reveal"
@@ -115,20 +131,33 @@ export default function ProductDetailPage() {
         <ArrowLeft size={15} className="transition-transform group-hover:-translate-x-1" /> {t.backToInventory}
       </Link>
 
-      {/* Header card */}
-      <div className="card p-6 reveal" style={{ ["--d" as any]: "60ms" }}>
-        <div className="flex items-start justify-between gap-4">
-          <div>
+      {/* Location hero — the answer to "where is it?" comes first */}
+      <div className="card overflow-hidden reveal" style={{ ["--d" as any]: "60ms" }}>
+        <div
+          className="px-7 py-6 border-b border-jade-100 flex items-center gap-5"
+          style={{ background: "linear-gradient(135deg, #E8F7F0 0%, #FBF8F1 100%)" }}
+        >
+          <div
+            className="w-14 h-14 bg-jade-600 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-jade pin-drop pin-ping"
+            style={{ ["--d" as any]: "160ms" }}
+          >
+            <MapPin size={26} className="text-white" />
+          </div>
+          <div className="min-w-0 reveal" style={{ ["--d" as any]: "220ms" }}>
+            <p className="panel-title !text-jade-700 mb-1">{t.findItAt}</p>
+            <LocationTag location={product.location} size="lg" />
+          </div>
+        </div>
+
+        <div className="px-7 py-5 flex items-start justify-between gap-4">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="font-display text-2xl font-semibold text-ink">{product.name}</h1>
               {product.pinned && <Pin size={15} className="text-jade-500 fill-current" />}
             </div>
-            <div className="flex items-center gap-3 mt-2.5">
+            <div className="flex items-center gap-2 mt-2">
               <span className="badge-cat">{product.category}</span>
-              <div className="flex items-center gap-1 text-sand-500 text-xs">
-                <MapPin size={12} />
-                <span>{product.location}</span>
-              </div>
+              <StockBadge product={product} />
             </div>
           </div>
           <div className="flex gap-2 flex-wrap justify-end">
@@ -153,12 +182,14 @@ export default function ProductDetailPage() {
           </div>
         </div>
         {product.notes && (
-          <p className="text-sm text-sand-600 mt-4 bg-paper-soft border border-sand-200/70 px-4 py-2.5 rounded-xl">
+          <p className="text-sm text-sand-600 mx-7 mb-5 bg-paper-soft border border-sand-200/70 px-4 py-2.5 rounded-xl">
             {product.notes}
           </p>
         )}
       </div>
 
+      <div className="grid grid-cols-5 gap-6 items-start">
+      <div className="col-span-3 space-y-6">
       {/* Stock card */}
       <div className="card p-6 reveal" style={{ ["--d" as any]: "120ms" }}>
         <div className="flex items-end justify-between">
@@ -224,7 +255,7 @@ export default function ProductDetailPage() {
                       </p>
                       {m.note && <p className="text-xs text-sand-400 truncate">{m.note}</p>}
                     </div>
-                    <p className="text-xs text-sand-400 flex-shrink-0 tnum">{formatDate(m.createdAt)}</p>
+                    <p className="text-xs text-sand-400 flex-shrink-0 tnum">{formatDate(m.createdAt, t.locale)}</p>
                   </li>
                 );
               })}
@@ -241,6 +272,16 @@ export default function ProductDetailPage() {
           </>
         )}
       </div>
+      </div>
+
+      {/* What else is stored nearby */}
+      <aside className="col-span-2 space-y-6">
+        <NearbyList title={t.alsoHere} items={sameSpot} empty={t.nothingElseHere} delay={140} />
+        {sameAreaOther.length > 0 && (
+          <NearbyList title={t.elsewhereInArea(area)} items={sameAreaOther} showSpot delay={200} />
+        )}
+      </aside>
+      </div>
 
       <ProductModal open={editOpen} onClose={() => setEditOpen(false)} onSave={handleUpdate} initial={product} />
       <AdjustModal open={adjustOpen} product={product} onClose={() => setAdjustOpen(false)} onAdjust={handleAdjust} />
@@ -253,6 +294,62 @@ export default function ProductDetailPage() {
         }}
         onCancel={() => setConfirmOpen(false)}
       />
+    </div>
+  );
+}
+
+function NearbyList({
+  title,
+  items,
+  empty,
+  showSpot = false,
+  delay,
+}: {
+  title: string;
+  items: Product[];
+  empty?: string;
+  showSpot?: boolean;
+  delay: number;
+}) {
+  return (
+    <div className="card overflow-hidden reveal" style={{ ["--d" as any]: `${delay}ms` }}>
+      <div className="px-5 py-3.5 border-b border-sand-200/70 flex items-center gap-2">
+        <MapPin size={13} className="text-jade-600" />
+        <h2 className="font-display font-semibold text-ink text-sm">{title}</h2>
+        <span className="ml-auto text-xs font-mono text-sand-500 bg-sand-100 px-2 py-0.5 rounded-full tnum">
+          {items.length}
+        </span>
+      </div>
+      {items.length === 0 ? (
+        <p className="px-5 py-6 text-center text-sm text-sand-400">{empty}</p>
+      ) : (
+        <ul className="divide-y divide-sand-200/60 max-h-80 overflow-y-auto">
+          {items.map((p, i) => (
+            <li key={p.id} className="reveal-fast" style={{ ["--d" as any]: `${delay + 80 + i * 30}ms` }}>
+              <Link
+                to={`/inventory/${p.id}`}
+                className="flex items-center gap-3 px-5 py-2.5 hover:bg-jade-50/40 transition-colors group"
+              >
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-ink truncate group-hover:text-jade-700 transition-colors">
+                    {p.name}
+                  </p>
+                  {showSpot && (
+                    <p className="text-xs text-jade-700 font-semibold truncate">
+                      {parseLocation(p.location).spot ?? ""}
+                    </p>
+                  )}
+                </div>
+                <StockBadge product={p} />
+                <span className="text-xs text-sand-500 tnum flex-shrink-0">
+                  {p.quantity} {p.unit}
+                </span>
+                <ChevronRight size={14} className="text-sand-300 group-hover:text-jade-500 transition-colors" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -1,8 +1,11 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { X, Plus, Package } from "lucide-react";
-import { type Product, type Category, categoriesApi } from "../api";
+import { useQuery } from "@tanstack/react-query";
+import { type Product, type Category, categoriesApi, productsApi } from "../api";
+import { groupByLocation } from "../location";
 import { useLang } from "../i18n/LangContext";
 import Modal from "./Modal";
+import LocationPicker from "./LocationPicker";
 
 const UNITS = ["pcs", "boxes", "packs", "bottles", "tubes", "rolls", "pairs", "sets"];
 
@@ -30,6 +33,14 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
   const [catLoading, setCatLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // Existing areas/spots, offered as quick picks so the same shelf isn't spelled two ways
+  const { data: knownAreas = [] } = useQuery({
+    queryKey: ["products-all"],
+    queryFn: () => productsApi.listAll(),
+    select: (res) => groupByLocation(res.data),
+    enabled: open,
+  });
 
   const fetchCategories = () => categoriesApi.list().then((r) => setCategories(r.data));
 
@@ -148,6 +159,15 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
             />
           </div>
 
+          <div className="col-span-2">
+            <LocationPicker
+              key={`${open}|${initial?.id ?? "new"}`}
+              initialValue={initial?.location ?? ""}
+              areas={knownAreas}
+              onChange={(loc) => set("location", loc)}
+            />
+          </div>
+
           <div>
             <label className="label">{t.category}</label>
             {!addingCat ? (
@@ -232,16 +252,6 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
               className="input tnum"
               value={form.minQuantity}
               onChange={(e) => set("minQuantity", parseInt(e.target.value) || 0)}
-            />
-          </div>
-
-          <div className="col-span-2">
-            <label className="label">{t.storageLocation} *</label>
-            <input
-              className="input"
-              value={form.location}
-              onChange={(e) => set("location", e.target.value)}
-              placeholder={t.storageLocationPlaceholder}
             />
           </div>
 

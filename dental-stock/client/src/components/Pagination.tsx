@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useLang } from "../i18n/LangContext";
 
 interface Props {
   page: number;
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export default function Pagination({ page, totalPages, total, limit, onPage }: Props) {
+  const { t } = useLang();
   if (totalPages <= 1) return null;
 
   const from = (page - 1) * limit + 1;
@@ -36,7 +38,7 @@ export default function Pagination({ page, totalPages, total, limit, onPage }: P
           onClick={() => onPage(page - 1)}
           disabled={page === 1}
           className="w-8 h-8 flex items-center justify-center rounded-lg text-sand-500 hover:bg-sand-200 hover:text-ink disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-          aria-label="Previous page"
+          aria-label={t.previousPage}
         >
           <ChevronLeft size={15} />
         </button>
@@ -68,7 +70,7 @@ export default function Pagination({ page, totalPages, total, limit, onPage }: P
           onClick={() => onPage(page + 1)}
           disabled={page === totalPages}
           className="w-8 h-8 flex items-center justify-center rounded-lg text-sand-500 hover:bg-sand-200 hover:text-ink disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-          aria-label="Next page"
+          aria-label={t.nextPage}
         >
           <ChevronRight size={15} />
         </button>

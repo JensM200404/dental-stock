@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useLang } from "../i18n/LangContext";
 
 interface Props {
   open: boolean;
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export default function Modal({ open, onClose, title, icon, children, size = "max-w-lg", bare }: Props) {
+  const { t } = useLang();
   // Escape to close + lock body scroll while open
   useEffect(() => {
     if (!open) return;
@@ -58,7 +60,7 @@ export default function Modal({ open, onClose, title, icon, children, size = "ma
             <button
               onClick={onClose}
               className="w-8 h-8 flex items-center justify-center rounded-lg text-sand-400 hover:text-ink hover:bg-sand-100 transition-colors flex-shrink-0"
-              aria-label="Close"
+              aria-label={t.close}
             >
               <X size={17} />
             </button>

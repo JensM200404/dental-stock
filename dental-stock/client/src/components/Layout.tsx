@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { LayoutDashboard, Package, LogOut, User, Shield } from "lucide-react";
+import { Search, Package, LogOut, User, Shield } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
 
@@ -18,7 +18,7 @@ export default function Layout() {
   const location = useLocation();
 
   const navItems = [
-    { to: "/", icon: LayoutDashboard, label: t.dashboard },
+    { to: "/", icon: Search, label: t.find },
     { to: "/inventory", icon: Package, label: t.inventory },
     { to: "/profile", icon: User, label: t.profile },
     ...(user?.role === "admin" ? [{ to: "/admin/users", icon: Shield, label: t.adminUsers }] : []),

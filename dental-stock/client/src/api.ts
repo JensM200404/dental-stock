@@ -76,6 +76,7 @@ export interface MyMovement {
   productId: number;
   productName: string;
   productUnit: string;
+  productLocation: string;
   type: "restock" | "use" | "adjustment";
   quantity: number;
   note: string | null;

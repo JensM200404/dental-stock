@@ -7,9 +7,11 @@ import { useToast } from "../components/Toast";
 import { User, Mail, Phone, Shield, Plus, Minus, RefreshCw, Pencil, Lock, Calendar } from "lucide-react";
 import Pagination from "../components/Pagination";
 import PasswordInput from "../components/PasswordInput";
+import LocationTag from "../components/LocationTag";
+import { Link } from "react-router-dom";
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleString("en-GB", {
+function formatDate(iso: string, locale: string) {
+  return new Date(iso).toLocaleString(locale, {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -93,7 +95,7 @@ export default function ProfilePage() {
   };
 
   const memberSince = user
-    ? new Date(user.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+    ? new Date(user.createdAt).toLocaleDateString(t.locale, { day: "2-digit", month: "short", year: "numeric" })
     : "";
 
   return (
@@ -162,7 +164,7 @@ export default function ProfilePage() {
                 icon: Calendar,
                 label: t.memberSince,
                 value: user
-                  ? new Date(user.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })
+                  ? new Date(user.createdAt).toLocaleDateString(t.locale, { day: "2-digit", month: "long", year: "numeric" })
                   : "",
               },
               { icon: User, label: t.roleLabel, value: user?.role === "admin" ? t.roleAdmin : t.roleUser },
@@ -274,14 +276,19 @@ export default function ProfilePage() {
                     <div className={`w-8 h-8 rounded-xl ${config.bg} flex items-center justify-center flex-shrink-0`}>
                       <Icon size={14} className={config.color} />
                     </div>
-                    <div className="flex-1 min-w-0">
+                    <Link to={`/inventory/${m.productId}`} className="flex-1 min-w-0 group">
                       <p className="text-sm font-semibold text-ink">
                         {config.label} <span className="tnum">{m.quantity}</span> {m.productUnit} —{" "}
-                        <span className="text-sand-500 font-normal">{m.productName}</span>
+                        <span className="text-sand-500 font-normal group-hover:text-jade-700 transition-colors">
+                          {m.productName}
+                        </span>
                       </p>
-                      {m.note && <p className="text-xs text-sand-400 truncate">{m.note}</p>}
-                    </div>
-                    <p className="text-xs text-sand-400 flex-shrink-0 tnum">{formatDate(m.createdAt)}</p>
+                      <div className="flex items-center gap-2 mt-1 min-w-0">
+                        <LocationTag location={m.productLocation} size="sm" />
+                        {m.note && <span className="text-xs text-sand-400 truncate">{m.note}</span>}
+                      </div>
+                    </Link>
+                    <p className="text-xs text-sand-400 flex-shrink-0 tnum">{formatDate(m.createdAt, t.locale)}</p>
                   </li>
                 );
               })}

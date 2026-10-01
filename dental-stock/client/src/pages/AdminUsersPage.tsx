@@ -10,8 +10,8 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import PasswordInput from "../components/PasswordInput";
 import Modal from "../components/Modal";
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+function formatDate(iso: string, locale: string) {
+  return new Date(iso).toLocaleDateString(locale, { day: "2-digit", month: "short", year: "numeric" });
 }
 
 function UserAvatar({ firstName, lastName }: { firstName: string; lastName: string }) {
@@ -205,7 +205,7 @@ export default function AdminUsersPage() {
                           <span className="badge-cat">{t.roleUser}</span>
                         )}
                       </td>
-                      <td className="px-6 py-3.5 text-sand-400 text-xs tnum">{formatDate(u.createdAt)}</td>
+                      <td className="px-6 py-3.5 text-sand-400 text-xs tnum">{formatDate(u.createdAt, t.locale)}</td>
                       <td className="pr-5">
                         {!isMe && (
                           <div className="flex gap-1 justify-end">
