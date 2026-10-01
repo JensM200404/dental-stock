@@ -33,7 +33,9 @@ export const users = pgTable("users", {
   lastName: varchar("last_name", { length: 100 }).notNull(),
   email: varchar("email", { length: 255 }).notNull().unique(),
   phone: varchar("phone", { length: 50 }),
-  passwordHash: varchar("password_hash", { length: 255 }).notNull(),
+  // NULL while an invite is pending: the user sets their own password via the emailed
+  // link (see password_tokens). Login is impossible until then.
+  passwordHash: varchar("password_hash", { length: 255 }),
   role: userRoleEnum("role").notNull().default("user"),
   // Embedded in every login token. Bumping it (logout, password change) revokes all of
   // this user's existing tokens; see middleware/auth.ts.
@@ -41,6 +43,34 @@ export const users = pgTable("users", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+export const passwordTokenPurposeEnum = pgEnum("password_token_purpose", ["invite", "reset"]);
+
+/**
+ * One-time links for setting a password ("invite" now; "reset" reserved for a future
+ * forgot-password flow). Only a SHA-256 hash of the token is stored, so a database
+ * leak doesn't expose usable links. A token is valid until expires_at, and only once
+ * (used_at). See server/src/passwordTokens.ts.
+ */
+export const passwordTokens = pgTable(
+  "password_tokens",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+    purpose: passwordTokenPurposeEnum("purpose").notNull(),
+    // timestamptz: compared against "now" for expiry, so it must be an absolute moment,
+    // independent of the database server's time zone
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    userIdx: index("idx_password_tokens_user_id").on(t.userId),
+  })
+);
 
 export const categories = pgTable("categories", {
   id: serial("id").primaryKey(),
@@ -143,6 +173,7 @@ export type Category = typeof categories.$inferSelect;
 export type NewCategory = typeof categories.$inferInsert;
 export type Product = typeof products.$inferSelect;
 export type NewProduct = typeof products.$inferInsert;
+export type PasswordToken = typeof passwordTokens.$inferSelect;
 export type Location = typeof locations.$inferSelect;
 export type NewLocation = typeof locations.$inferInsert;
 export type UserPin = typeof userPins.$inferSelect;

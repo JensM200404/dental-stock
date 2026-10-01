@@ -4,10 +4,9 @@ import { adminApi, type User } from "../api";
 import { useAuth } from "../AuthContext";
 import { useLang } from "../i18n/LangContext";
 import { useToast } from "../components/Toast";
-import { Shield, ShieldOff, Trash2, Plus, Users, UserPlus } from "lucide-react";
+import { Shield, ShieldOff, Trash2, Plus, Users, UserPlus, Send, Copy, Check, Clock } from "lucide-react";
 import Pagination from "../components/Pagination";
 import ConfirmDialog from "../components/ConfirmDialog";
-import PasswordInput from "../components/PasswordInput";
 import Modal from "../components/Modal";
 
 function formatDate(iso: string, locale: string) {
@@ -31,10 +30,54 @@ function UserAvatar({ firstName, lastName }: { firstName: string; lastName: stri
   );
 }
 
-function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+/** Shown once when an invite email couldn't be sent, so the admin can pass the link on. */
+function InviteLinkModal({ url, onClose }: { url: string | null; onClose: () => void }) {
+  const { t } = useLang();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url ?? "");
+      setCopied(true);
+    } catch {
+      /* clipboard blocked: the field is selectable */
+    }
+  };
+  return (
+    <Modal open={url !== null} onClose={onClose} size="max-w-md" icon={<Send size={16} />} title={t.inviteLinkTitle}>
+      <div className="p-6 space-y-4">
+        <p className="text-sm text-sand-600">{t.inviteLinkBody}</p>
+        <input
+          className="input font-mono text-xs"
+          value={url ?? ""}
+          readOnly
+          onFocus={(e) => e.target.select()}
+          aria-label={t.inviteLinkTitle}
+        />
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={copy} className="btn-ghost">
+            {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? t.copied : t.copyLink}
+          </button>
+          <button type="button" onClick={onClose} className="btn-primary">
+            {t.done}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function CreateUserModal({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (inviteUrl?: string) => void;
+}) {
   const { t, lang } = useLang();
   const toast = useToast();
-  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", password: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "" });
   const [loading, setLoading] = useState(false);
   const set = (field: string, value: string) => setForm((f) => ({ ...f, [field]: value }));
 
@@ -42,10 +85,10 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
     e.preventDefault();
     setLoading(true);
     try {
-      await adminApi.createUser({ ...form, lang });
-      setForm({ firstName: "", lastName: "", email: "", phone: "", password: "" });
-      toast.success(t.toastUserCreated);
-      onCreated();
+      const res = await adminApi.createUser({ ...form, lang });
+      setForm({ firstName: "", lastName: "", email: "", phone: "" });
+      if (res.data.emailSent) toast.success(t.toastUserCreated);
+      onCreated(res.data.inviteUrl);
       onClose();
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? t.toastError);
@@ -74,11 +117,9 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
             <label className="label">{t.phone}</label>
             <input className="input" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder={t.phonePlaceholder} />
           </div>
-          <div className="col-span-2">
-            <label className="label">{t.tempPassword} *</label>
-            <PasswordInput value={form.password} onChange={(v) => set("password", v)} placeholder="••••••••" />
-            <p className="text-xs text-sand-400 mt-1.5">{t.passwordHint}</p>
-          </div>
+          <p className="col-span-2 text-xs text-sand-500 bg-jade-50/60 border border-jade-100 rounded-xl px-3.5 py-2.5">
+            {t.inviteHint}
+          </p>
         </div>
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="btn-ghost">
@@ -95,12 +136,14 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
 
 export default function AdminUsersPage() {
   const { user: currentUser } = useAuth();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmUser, setConfirmUser] = useState<User | null>(null);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [resendingId, setResendingId] = useState<number | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-users", page],
@@ -118,6 +161,19 @@ export default function AdminUsersPage() {
       toast.success(t.toastRoleChanged);
     } catch {
       toast.error(t.toastError);
+    }
+  };
+
+  const handleResendInvite = async (user: User) => {
+    setResendingId(user.id);
+    try {
+      const res = await adminApi.resendInvite(user.id, lang);
+      if (res.data.emailSent) toast.success(t.toastInviteSent);
+      else setInviteUrl(res.data.inviteUrl ?? null);
+    } catch {
+      toast.error(t.toastError);
+    } finally {
+      setResendingId(null);
     }
   };
 
@@ -191,6 +247,11 @@ export default function AdminUsersPage() {
                               {u.firstName} {u.lastName}
                             </span>
                             {isMe && <span className="ml-2 badge-cat">{t.you}</span>}
+                            {u.invitePending && (
+                              <span className="ml-2 badge-low">
+                                <Clock size={10} /> {t.invitePending}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -209,6 +270,17 @@ export default function AdminUsersPage() {
                       <td className="pr-5">
                         {!isMe && (
                           <div className="flex gap-1 justify-end">
+                            {u.invitePending && (
+                              <button
+                                onClick={() => handleResendInvite(u)}
+                                disabled={resendingId === u.id}
+                                className="p-2 rounded-lg text-gold-500 hover:bg-gold-50 transition-colors disabled:opacity-40"
+                                title={t.resendInvite}
+                                aria-label={t.resendInvite}
+                              >
+                                <Send size={16} />
+                              </button>
+                            )}
                             <button
                               onClick={() => handleRoleChange(u)}
                               className={`p-2 rounded-lg transition-colors ${
@@ -249,8 +321,12 @@ export default function AdminUsersPage() {
       <CreateUserModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        onCreated={() => queryClient.invalidateQueries({ queryKey: ["admin-users"] })}
+        onCreated={(url) => {
+          queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+          if (url) setInviteUrl(url);
+        }}
       />
+      <InviteLinkModal url={inviteUrl} onClose={() => setInviteUrl(null)} />
       <ConfirmDialog
         open={!!confirmUser}
         message={confirmUser ? t.confirmDeleteUser(`${confirmUser.firstName} ${confirmUser.lastName}`) : ""}

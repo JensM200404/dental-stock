@@ -237,6 +237,7 @@ Commit the `drizzle/` folder — it is the source of truth for schema history.
 - Minimum 8 characters, must include uppercase, number, and special character
 - Cannot reuse current password
 - Password hash never returned in any API response
+- Never sent by email: new users choose their own via a one-time invite link (see [Authentication & Accounts](#authentication--accounts))
 
 ### Rate limiting
 - Login endpoint limited to **10 attempts per IP per 15 minutes**
@@ -294,10 +295,13 @@ Migration `0004` converted the old free-text column: values are lower-cased and 
 ## Authentication & Accounts
 
 - No public registration — only admins can create accounts via the Users page
-- Admin sets a temporary password when creating an account
-- Welcome email sent in the admin's current UI language (EN or NL)
-- New user logs in and changes password via their profile page
+- **Invites instead of passwords:** the admin enters name + email only. The user gets an email (in the admin's current UI language) with a link to `/set-password`, chooses their own password there and is logged in. No password is ever emailed, and admins never know anyone's password
+- Invite links are 256-bit random tokens, stored only as a SHA-256 hash (`password_tokens` table), valid for **48 hours** and **once**. Sending a new invite invalidates the previous link
+- Until the invite is accepted the account shows *Invite pending* on the Users page and can't log in; admins can **resend** the invite from there
+- If the email can't be sent (no `RESEND_API_KEY`, or Resend refuses it), the admin is shown the link once to pass on personally
+- The very first admin is created with `npx tsx src/create-admin.ts <email> <password>` (in `server/`)
 - JWT tokens expire after 7 days and are stored in HttpOnly cookies
+- Code: `server/src/passwordTokens.ts` (tokens), `routes/admin.ts` (create/resend), `routes/auth.ts` (`GET /auth/invite/:token`, `POST /auth/set-password`), `client/src/pages/SetPasswordPage.tsx`. The `purpose` column already allows `reset`, for a future "forgot password" flow
 
 ---
 

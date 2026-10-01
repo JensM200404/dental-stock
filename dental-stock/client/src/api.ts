@@ -45,6 +45,14 @@ export interface User {
   role: "admin" | "user";
   createdAt: string;
   updatedAt: string;
+  /** admin list only: true until the user has chosen a password via their invite link */
+  invitePending?: boolean;
+}
+
+/** Result of sending an invite. `inviteUrl` is only present when the email wasn't sent. */
+export interface InviteResult {
+  emailSent: boolean;
+  inviteUrl?: string;
 }
 
 /**
@@ -132,6 +140,11 @@ export const authApi = {
     api.put<User>("/auth/me", data),
   changePassword: (currentPassword: string, newPassword: string) =>
     api.put("/auth/me/password", { currentPassword, newPassword }),
+  // Public: invite links (see server/src/passwordTokens.ts)
+  inviteInfo: (token: string) =>
+    api.get<{ firstName: string; email: string }>(`/auth/invite/${encodeURIComponent(token)}`),
+  setPassword: (token: string, password: string) =>
+    api.post<{ user: User }>("/auth/set-password", { token, password }),
 };
 
 export const productsApi = {
@@ -174,14 +187,10 @@ export const movementsApi = {
 
 export const adminApi = {
   users: (page = 1) => api.get<Paginated<User>>(`/admin/users?page=${page}`),
-  createUser: (data: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    phone?: string;
-    password: string;
-    lang?: string;
-  }) => api.post<User>("/admin/users", data),
+  // No password: the server emails an invite link (lang = language of that email)
+  createUser: (data: { firstName: string; lastName: string; email: string; phone?: string; lang?: string }) =>
+    api.post<{ user: User } & InviteResult>("/admin/users", data),
+  resendInvite: (id: number, lang?: string) => api.post<InviteResult>(`/admin/users/${id}/invite`, { lang }),
   changeRole: (id: number, role: "admin" | "user") =>
     api.patch<User>(`/admin/users/${id}/role`, { role }),
   deleteUser: (id: number) => api.delete(`/admin/users/${id}`),

@@ -10,6 +10,7 @@ import ProductDetailPage from "./pages/ProductDetailPage";
 import ProfilePage from "./pages/ProfilePage";
 import AdminUsersPage from "./pages/AdminUsersPage";
 import LocationsPage from "./pages/LocationsPage";
+import SetPasswordPage from "./pages/SetPasswordPage";
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -62,6 +63,8 @@ export default function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginWrapper />} />
+              {/* Public: invite links from the welcome email */}
+              <Route path="/set-password" element={<SetPasswordPage />} />
               <Route path="/*" element={<ProtectedRoutes />} />
             </Routes>
           </BrowserRouter>

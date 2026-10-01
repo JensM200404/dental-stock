@@ -6,48 +6,55 @@ let resend: Resend | null = null;
 
 type Lang = "en" | "nl";
 
+/** Escape text for safe insertion into the email HTML (names are user input). */
+function esc(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
 const copy = {
   en: {
-    subject: "Your DentalStock account has been created",
+    subject: "You're invited to DentalStock",
     greeting: (name: string) => `Hi ${name},`,
-    body: "Your account for DentalStock has been created. You can log in with the credentials below.",
-    emailLabel: "Email",
-    passwordLabel: "Temporary password",
-    cta: "Log in to DentalStock",
-    footer:
-      "For security, please change your password after your first login via your profile page.",
+    body: "An account has been created for you on DentalStock. Choose your own password to activate it.",
+    emailLabel: "Your login email",
+    cta: "Choose my password",
+    expiry: (hours: number) => `This link works once and expires in ${hours} hours. If it has expired, ask an admin to send a new invite.`,
+    ignore: "Didn't expect this email? You can ignore it; nothing happens until the link is used.",
   },
   nl: {
-    subject: "Je DentalStock account is aangemaakt",
+    subject: "Je bent uitgenodigd voor DentalStock",
     greeting: (name: string) => `Hallo ${name},`,
-    body: "Je account voor DentalStock is aangemaakt. Je kunt inloggen met de onderstaande gegevens.",
-    emailLabel: "E-mailadres",
-    passwordLabel: "Tijdelijk wachtwoord",
-    cta: "Inloggen bij DentalStock",
-    footer: "Wijzig je wachtwoord na je eerste inlog via je profielpagina.",
+    body: "Er is een account voor je aangemaakt op DentalStock. Kies je eigen wachtwoord om het te activeren.",
+    emailLabel: "Je e-mailadres om in te loggen",
+    cta: "Mijn wachtwoord kiezen",
+    expiry: (hours: number) => `Deze link werkt één keer en verloopt na ${hours} uur. Verlopen? Vraag een beheerder om een nieuwe uitnodiging.`,
+    ignore: "Had je deze e-mail niet verwacht? Dan kun je hem negeren; er gebeurt niets zolang de link niet gebruikt wordt.",
   },
 };
 
-export async function sendWelcomeEmail({
+/**
+ * Send the "choose your password" invite. Returns true only if the email was accepted
+ * by Resend; the caller then knows whether the admin needs the link shown instead.
+ */
+export async function sendInviteEmail({
   to,
   firstName,
-  email,
-  temporaryPassword,
+  link,
+  expiresInHours,
   lang = "en",
 }: {
   to: string;
   firstName: string;
-  email: string;
-  temporaryPassword: string;
+  link: string;
+  expiresInHours: number;
   lang?: Lang;
-}) {
+}): Promise<boolean> {
   if (!process.env.RESEND_API_KEY) {
-    console.warn("RESEND_API_KEY not set — skipping welcome email");
-    return;
+    console.warn("RESEND_API_KEY not set — invite email not sent");
+    return false;
   }
 
   resend ??= new Resend(process.env.RESEND_API_KEY);
-  const appUrl = process.env.CLIENT_URL ?? "http://localhost";
   const c = copy[lang] ?? copy.en;
 
   try {
@@ -62,64 +69,43 @@ export async function sendWelcomeEmail({
             <meta charset="utf-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1.0" />
           </head>
-          <body style="margin:0;padding:0;background:#f8fafc;font-family:Arial,sans-serif;">
+          <body style="margin:0;padding:0;background:#F3EEE3;font-family:Arial,sans-serif;">
             <table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px;">
               <tr>
                 <td align="center">
-                  <table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid #e2e8f0;overflow:hidden;">
-
+                  <table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#FFFEFB;border-radius:16px;border:1px solid #E4DCCB;overflow:hidden;">
                     <tr>
-                      <td style="background:#0ea5e9;padding:32px;text-align:center;">
+                      <td style="background:#0C2B28;padding:28px 32px;text-align:center;">
                         <span style="font-size:22px;font-weight:600;color:#ffffff;letter-spacing:-0.5px;">DentalStock</span>
                       </td>
                     </tr>
-
                     <tr>
                       <td style="padding:32px;">
-                        <p style="margin:0 0 8px;font-size:20px;font-weight:600;color:#0f172a;">${c.greeting(firstName)}</p>
-                        <p style="margin:0 0 24px;font-size:15px;color:#64748b;line-height:1.6;">${c.body}</p>
+                        <p style="margin:0 0 8px;font-size:20px;font-weight:600;color:#0C2B28;">${esc(c.greeting(firstName))}</p>
+                        <p style="margin:0 0 24px;font-size:15px;color:#615A4B;line-height:1.6;">${esc(c.body)}</p>
 
-                        <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:24px;">
-                          <tr>
-                            <td style="padding:20px;">
-                              <table width="100%" cellpadding="0" cellspacing="0">
-                                <tr>
-                                  <td style="padding-bottom:12px;border-bottom:1px solid #e2e8f0;">
-                                    <p style="margin:0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;">${c.emailLabel}</p>
-                                    <p style="margin:4px 0 0;font-size:15px;color:#0f172a;font-weight:500;">${email}</p>
-                                  </td>
-                                </tr>
-                                <tr>
-                                  <td style="padding-top:12px;">
-                                    <p style="margin:0;font-size:11px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;">${c.passwordLabel}</p>
-                                    <p style="margin:4px 0 0;font-size:15px;color:#0f172a;font-weight:500;font-family:monospace;">${temporaryPassword}</p>
-                                  </td>
-                                </tr>
-                              </table>
-                            </td>
-                          </tr>
-                        </table>
+                        <p style="margin:0;font-size:11px;font-weight:600;color:#857C68;text-transform:uppercase;letter-spacing:0.5px;">${esc(c.emailLabel)}</p>
+                        <p style="margin:4px 0 24px;font-size:15px;color:#0C2B28;font-weight:600;">${esc(to)}</p>
 
                         <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
                           <tr>
                             <td align="center">
-                              <a href="${appUrl}" style="display:inline-block;background:#0ea5e9;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;padding:12px 32px;border-radius:10px;">
-                                ${c.cta}
+                              <a href="${esc(link)}" style="display:inline-block;background:#0E7D60;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;padding:12px 32px;border-radius:10px;">
+                                ${esc(c.cta)}
                               </a>
                             </td>
                           </tr>
                         </table>
 
-                        <p style="margin:0;font-size:13px;color:#94a3b8;line-height:1.6;">${c.footer}</p>
+                        <p style="margin:0 0 8px;font-size:13px;color:#857C68;line-height:1.6;">${esc(c.expiry(expiresInHours))}</p>
+                        <p style="margin:0;font-size:13px;color:#AEA48E;line-height:1.6;">${esc(c.ignore)}</p>
                       </td>
                     </tr>
-
                     <tr>
-                      <td style="padding:16px 32px;border-top:1px solid #f1f5f9;text-align:center;">
-                        <p style="margin:0;font-size:12px;color:#cbd5e1;">DentalStock · Inventory Management</p>
+                      <td style="padding:16px 32px;border-top:1px solid #F1ECE0;text-align:center;">
+                        <p style="margin:0;font-size:12px;color:#AEA48E;">DentalStock · Inventory Management</p>
                       </td>
                     </tr>
-
                   </table>
                 </td>
               </tr>
@@ -130,11 +116,13 @@ export async function sendWelcomeEmail({
     });
 
     if (error) {
-      console.error("Failed to send welcome email", error, to);
-    } else {
-      console.log("Welcome email sent", to, data?.id);
+      console.error("Failed to send invite email", error, to);
+      return false;
     }
+    console.log("Invite email sent", to, data?.id);
+    return true;
   } catch (err) {
-    console.error("Email send exception", String(err), to);
+    console.error("Invite email exception", String(err), to);
+    return false;
   }
 }

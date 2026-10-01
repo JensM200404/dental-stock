@@ -1,8 +1,9 @@
 import { Router, Request, Response } from "express";
 import bcrypt from "bcrypt";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { users } from "../db/schema.js";
+import { users, passwordTokens } from "../db/schema.js";
+import { findValidToken } from "../passwordTokens.js";
 import { logger } from "../logger.js";
 import {
   authMiddleware,
@@ -34,8 +35,9 @@ router.post("/login", async (req: Request, res: Response) => {
     }
 
     const [user] = await db.select().from(users).where(eq(users.email, email.trim().toLowerCase()));
-    if (!user) {
-      logger.warn("Login failed — user not found", { email });
+    // An invited user who hasn't chosen a password yet can't log in (same message as unknown)
+    if (!user || user.passwordHash === null) {
+      logger.warn(user ? "Login failed — invite not accepted yet" : "Login failed — user not found", { email });
       res.status(401).json({ error: "Invalid email or password." });
       return;
     }
@@ -120,6 +122,11 @@ router.put("/me/password", authMiddleware, async (req: AuthRequest, res: Respons
       newPassword?: string;
     };
     const [user] = await db.select().from(users).where(eq(users.id, req.userId!));
+    // A logged-in user always has a password (sessions only start after one is set)
+    if (!user?.passwordHash) {
+      res.status(400).json({ error: "No password set for this account." });
+      return;
+    }
     const valid = await bcrypt.compare(currentPassword ?? "", user.passwordHash);
     if (!valid) {
       res.status(401).json({ error: "Current password is incorrect." });
@@ -150,6 +157,75 @@ router.put("/me/password", authMiddleware, async (req: AuthRequest, res: Respons
   } catch (err) {
     logger.error("Change password error", { error: String(err) });
     res.status(500).json({ error: "Failed to change password." });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Invites (public — the user isn't logged in yet). See passwordTokens.ts.
+// Both routes are rate-limited in index.ts.
+// ---------------------------------------------------------------------------
+
+// GET /api/auth/invite/:token — is this link still valid? Used by the set-password page
+// to greet the user (or explain that the link expired) before they type anything.
+router.get("/invite/:token", async (req: Request, res: Response) => {
+  try {
+    const invite = await findValidToken(req.params.token, "invite");
+    if (!invite) {
+      res.status(410).json({ error: "This link has expired or was already used." });
+      return;
+    }
+    res.json({ firstName: invite.firstName, email: invite.email });
+  } catch (err) {
+    logger.error("Invite lookup failed", { error: String(err) });
+    res.status(500).json({ error: "Failed to check invite." });
+  }
+});
+
+// POST /api/auth/set-password — { token, password }: accept the invite, then log in.
+router.post("/set-password", async (req: Request, res: Response) => {
+  try {
+    const { token, password } = req.body as { token?: string; password?: string };
+    if (!PASSWORD_REGEX.test(password ?? "")) {
+      res.status(400).json({
+        error:
+          "Password must be at least 8 characters and include an uppercase letter, a number, and a special character.",
+      });
+      return;
+    }
+    const invite = await findValidToken(token ?? "", "invite");
+    if (!invite) {
+      res.status(410).json({ error: "This link has expired or was already used." });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(password!, 12);
+    const user = await db.transaction(async (tx) => {
+      // Mark the link used first (guarded on used_at IS NULL) so two simultaneous
+      // submissions can't both succeed
+      const [claimed] = await tx
+        .update(passwordTokens)
+        .set({ usedAt: new Date() })
+        .where(and(eq(passwordTokens.id, invite.tokenId), isNull(passwordTokens.usedAt)))
+        .returning({ id: passwordTokens.id });
+      if (!claimed) return null;
+      const [updated] = await tx
+        .update(users)
+        .set({ passwordHash, tokenVersion: sql`${users.tokenVersion} + 1`, updatedAt: new Date() })
+        .where(eq(users.id, invite.userId))
+        .returning();
+      return updated;
+    });
+    if (!user) {
+      res.status(410).json({ error: "This link has expired or was already used." });
+      return;
+    }
+
+    logger.info("Invite accepted, password set", { id: user.id });
+    startSession(res, user);
+    res.json({ user: sanitize(user) });
+  } catch (err) {
+    logger.error("Set password failed", { error: String(err) });
+    res.status(500).json({ error: "Failed to set password." });
   }
 });
 

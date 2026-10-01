@@ -6,6 +6,8 @@ interface AuthContextType {
   user: User | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Set a password from an invite link; logs the user in on success. */
+  acceptInvite: (token: string, password: string) => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
@@ -42,6 +44,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAuthenticated(true);
   };
 
+  const acceptInvite = async (token: string, password: string) => {
+    const res = await authApi.setPassword(token, password);
+    localStorage.setItem("user", JSON.stringify(res.data.user));
+    setUser(res.data.user);
+    setIsAuthenticated(true);
+  };
+
   const logout = async () => {
     try {
       await authApi.logout(); // clears the HttpOnly cookie server-side
@@ -60,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, user, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ isAuthenticated, user, login, logout, acceptInvite, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,19 +1,36 @@
 import { Router, Response } from "express";
 import { eq, count } from "drizzle-orm";
-import bcrypt from "bcrypt";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
 import { logger } from "../logger.js";
-import { sendWelcomeEmail } from "../email.js";
+import { sendInviteEmail } from "../email.js";
+import { createPasswordToken, setPasswordUrl, INVITE_TTL_HOURS } from "../passwordTokens.js";
 import { AuthRequest } from "../middleware/auth.js";
 
 const router = Router();
 
-const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}$/;
-
+// Never send the hash or session version; tell the admin whether the invite is still open
 function sanitize(user: typeof users.$inferSelect) {
-  const { passwordHash: _, tokenVersion: __, ...rest } = user;
-  return rest;
+  const { passwordHash, tokenVersion: _, ...rest } = user;
+  return { ...rest, invitePending: passwordHash === null };
+}
+
+/**
+ * Issue an invite link and email it. If the email can't be sent (no RESEND_API_KEY, or
+ * Resend refused it), the link is returned so the admin can pass it on another way —
+ * otherwise nobody could ever be onboarded on a server without email.
+ */
+async function sendInvite(user: { id: number; firstName: string; email: string }, lang: "en" | "nl") {
+  const { token } = await createPasswordToken(user.id, "invite");
+  const link = setPasswordUrl(token);
+  const emailSent = await sendInviteEmail({
+    to: user.email,
+    firstName: user.firstName,
+    link,
+    expiresInHours: INVITE_TTL_HOURS,
+    lang,
+  });
+  return emailSent ? { emailSent } : { emailSent, inviteUrl: link };
 }
 
 // GET /api/admin/users
@@ -40,34 +57,26 @@ router.get("/users", async (req: AuthRequest, res: Response) => {
   }
 });
 
-// POST /api/admin/users — admin creates a new user account
+// POST /api/admin/users — create an account and email an invite link.
+// No password is chosen here: the user sets their own via the link (see passwordTokens.ts).
+// Response: { user, emailSent, inviteUrl? } — inviteUrl only when the email wasn't sent.
 router.post("/users", async (req: AuthRequest, res: Response) => {
   try {
-    const { firstName, lastName, email, phone, password, lang } = req.body as {
+    const { firstName, lastName, email, phone, lang } = req.body as {
       firstName?: string;
       lastName?: string;
       email?: string;
       phone?: string;
-      password?: string;
       lang?: "en" | "nl";
     };
 
     logger.info("Admin creating user", { requestedBy: req.userId, email });
 
-    if (!firstName?.trim() || !lastName?.trim() || !email?.trim() || !password) {
-      res.status(400).json({ error: "First name, last name, email and password are required." });
+    if (!firstName?.trim() || !lastName?.trim() || !email?.trim()) {
+      res.status(400).json({ error: "First name, last name and email are required." });
       return;
     }
 
-    if (!PASSWORD_REGEX.test(password)) {
-      res.status(400).json({
-        error:
-          "Password must be at least 8 characters and include an uppercase letter, a number, and a special character.",
-      });
-      return;
-    }
-
-    const passwordHash = await bcrypt.hash(password, 12);
     const [created] = await db
       .insert(users)
       .values({
@@ -75,27 +84,20 @@ router.post("/users", async (req: AuthRequest, res: Response) => {
         lastName: lastName.trim(),
         email: email.trim().toLowerCase(),
         phone: phone?.trim() || null,
-        passwordHash,
+        passwordHash: null, // invite pending
         role: "user",
       })
       .returning();
 
-    logger.info("User created by admin", {
+    const invite = await sendInvite(created, lang === "nl" ? "nl" : "en");
+    logger.info("User invited by admin", {
       id: created.id,
       email: created.email,
       createdBy: req.userId,
+      emailSent: invite.emailSent,
     });
 
-    // Send welcome email (non-blocking — don't fail the request if email fails)
-    sendWelcomeEmail({
-      to: created.email,
-      firstName: created.firstName,
-      email: created.email,
-      temporaryPassword: password,
-      lang: lang ?? "en",
-    });
-
-    res.status(201).json(sanitize(created));
+    res.status(201).json({ user: sanitize(created), ...invite });
   } catch (err: any) {
     if (err?.code === "23505") {
       res.status(409).json({ error: "An account with this email already exists." });
@@ -103,6 +105,30 @@ router.post("/users", async (req: AuthRequest, res: Response) => {
     }
     logger.error("Failed to create user", { error: String(err) });
     res.status(500).json({ error: "Failed to create user." });
+  }
+});
+
+// POST /api/admin/users/:id/invite — send a fresh invite (the previous link stops working).
+// Only for accounts that haven't set a password yet.
+router.post("/users/:id/invite", async (req: AuthRequest, res: Response) => {
+  try {
+    const id = parseInt(req.params.id);
+    const { lang } = req.body as { lang?: "en" | "nl" };
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    if (!user) {
+      res.status(404).json({ error: "User not found." });
+      return;
+    }
+    if (user.passwordHash !== null) {
+      res.status(409).json({ error: "This user has already set a password." });
+      return;
+    }
+    const invite = await sendInvite(user, lang === "nl" ? "nl" : "en");
+    logger.info("Invite resent", { id, requestedBy: req.userId, emailSent: invite.emailSent });
+    res.json(invite);
+  } catch (err) {
+    logger.error("Failed to resend invite", { error: String(err) });
+    res.status(500).json({ error: "Failed to resend invite." });
   }
 });
 

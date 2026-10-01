@@ -50,6 +50,17 @@ const loginLimiter = rateLimit({
 });
 app.use("/api/auth/login", loginLimiter);
 
+// Invite links: tokens are unguessable (256-bit), but cap requests anyway
+const inviteLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { error: "Too many attempts. Please try again in 15 minutes." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use("/api/auth/invite", inviteLimiter);
+app.use("/api/auth/set-password", inviteLimiter);
+
 app.use("/api/auth", authRouter);
 app.use("/api/products", authMiddleware, productsRouter);
 app.use("/api/categories", authMiddleware, categoriesRouter);
