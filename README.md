@@ -61,7 +61,7 @@ dental-stock/
 │   │   │   └── index.ts           # DB connection
 │   │   ├── middleware/
 │   │   │   ├── auth.ts            # JWT cookie validation, role checking
-│   │   │   └── requestLogger.ts   # Logs every request 3 times
+│   │   │   └── requestLogger.ts   # Logs each request on arrival and completion
 │   │   └── routes/
 │   │       ├── auth.ts            # Login, logout, profile, password change
 │   │       ├── products.ts        # CRUD + stock adjust + pin
