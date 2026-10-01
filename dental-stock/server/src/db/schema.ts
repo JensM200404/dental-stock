@@ -11,6 +11,9 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
+// All timestamps are timestamptz (absolute moments). Plain `timestamp` columns used to
+// mix the database's local time (now()) with UTC (dates sent by the app), which showed
+// times 1–2 h off whenever Postgres didn't run in UTC. See drizzle/0008.
 export const movementTypeEnum = pgEnum("movement_type", ["restock", "use", "adjustment"]);
 export const userRoleEnum = pgEnum("user_role", ["admin", "user"]);
 // Stored as a key; the UI translates it (client/src/units.ts + i18n/translations.ts).
@@ -40,8 +43,8 @@ export const users = pgTable("users", {
   // Embedded in every login token. Bumping it (logout, password change) revokes all of
   // this user's existing tokens; see middleware/auth.ts.
   tokenVersion: integer("token_version").notNull().default(0),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const passwordTokenPurposeEnum = pgEnum("password_token_purpose", ["invite", "reset"]);
@@ -75,7 +78,7 @@ export const passwordTokens = pgTable(
 export const categories = pgTable("categories", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 100 }).notNull().unique(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
 /**
@@ -97,7 +100,7 @@ export const locations = pgTable(
     }),
     nameEn: varchar("name_en", { length: 100 }).notNull(),
     nameNl: varchar("name_nl", { length: 100 }).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => ({
     parentIdx: index("idx_locations_parent_id").on(t.parentId),
@@ -121,8 +124,8 @@ export const products = pgTable(
       .notNull()
       .references(() => locations.id, { onDelete: "restrict" }),
     notes: text("notes"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => ({
     // Postgres doesn't index foreign keys on its own; these back the category/location
@@ -141,7 +144,7 @@ export const userPins = pgTable(
     productId: integer("product_id")
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => ({
     pk: primaryKey({ columns: [t.userId, t.productId] }),
@@ -159,7 +162,7 @@ export const stockMovements = pgTable(
     type: movementTypeEnum("type").notNull(),
     quantity: integer("quantity").notNull(),
     note: text("note"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => ({
     productIdx: index("idx_movements_product_id").on(t.productId),

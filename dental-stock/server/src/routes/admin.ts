@@ -3,11 +3,20 @@ import { eq, count } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
 import { logger } from "../logger.js";
+import {
+  validateIdParam,
+  validate,
+  INVALID,
+  requiredText,
+  text,
+  email as emailField,
+} from "../validation.js";
 import { sendInviteEmail } from "../email.js";
 import { createPasswordToken, setPasswordUrl, INVITE_TTL_HOURS } from "../passwordTokens.js";
 import { AuthRequest } from "../middleware/auth.js";
 
 const router = Router();
+router.param("id", validateIdParam);
 
 // Never send the hash or session version; tell the admin whether the invite is still open
 function sanitize(user: typeof users.$inferSelect) {
@@ -20,7 +29,10 @@ function sanitize(user: typeof users.$inferSelect) {
  * Resend refused it), the link is returned so the admin can pass it on another way —
  * otherwise nobody could ever be onboarded on a server without email.
  */
-async function sendInvite(user: { id: number; firstName: string; email: string }, lang: "en" | "nl") {
+async function sendInvite(
+  user: { id: number; firstName: string; email: string },
+  lang: "en" | "nl"
+) {
   const { token } = await createPasswordToken(user.id, "invite");
   const link = setPasswordUrl(token);
   const emailSent = await sendInviteEmail({
@@ -62,28 +74,21 @@ router.get("/users", async (req: AuthRequest, res: Response) => {
 // Response: { user, emailSent, inviteUrl? } — inviteUrl only when the email wasn't sent.
 router.post("/users", async (req: AuthRequest, res: Response) => {
   try {
-    const { firstName, lastName, email, phone, lang } = req.body as {
-      firstName?: string;
-      lastName?: string;
-      email?: string;
-      phone?: string;
-      lang?: "en" | "nl";
-    };
+    const input = await validate(res, () => ({
+      firstName: requiredText(req.body.firstName, "First name", 100),
+      lastName: requiredText(req.body.lastName, "Last name", 100),
+      email: emailField(req.body.email),
+      phone: text(req.body.phone, "Phone", { max: 50 }) ?? null,
+    }));
+    if (input === INVALID) return;
+    const lang = req.body.lang;
 
-    logger.info("Admin creating user", { requestedBy: req.userId, email });
-
-    if (!firstName?.trim() || !lastName?.trim() || !email?.trim()) {
-      res.status(400).json({ error: "First name, last name and email are required." });
-      return;
-    }
+    logger.info("Admin creating user", { requestedBy: req.userId, email: input.email });
 
     const [created] = await db
       .insert(users)
       .values({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        email: email.trim().toLowerCase(),
-        phone: phone?.trim() || null,
+        ...input,
         passwordHash: null, // invite pending
         role: "user",
       })

@@ -36,6 +36,11 @@ app.use(
 );
 
 app.use(express.json({ limit: "1mb" }));
+// Express 5 leaves req.body undefined when a request has no JSON body; routes expect an object
+app.use((req, _res, next) => {
+  if (req.body === undefined || req.body === null || typeof req.body !== "object") req.body = {};
+  next();
+});
 app.use(cookieParser());
 app.use(requestLogger);
 
@@ -71,6 +76,21 @@ app.use("/api/admin", authMiddleware, adminMiddleware, adminRouter);
 app.get("/api/health", (_req, res) => {
   logger.info("Health check");
   res.json({ status: "ok" });
+});
+
+// Malformed JSON / oversized body → clear 400; anything else unexpected → generic 500.
+// Always JSON, never Express's default HTML page (which shows a stack trace outside production).
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (err?.type === "entity.parse.failed") {
+    res.status(400).json({ error: "Request body is not valid JSON." });
+    return;
+  }
+  if (err?.type === "entity.too.large") {
+    res.status(413).json({ error: "Request body is too large." });
+    return;
+  }
+  logger.error("Unhandled request error", { error: String(err) });
+  res.status(500).json({ error: "Something went wrong." });
 });
 
 process.on("unhandledRejection", (reason) => {

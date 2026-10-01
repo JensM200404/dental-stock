@@ -5,6 +5,7 @@ import { db } from "../db/index.js";
 import { users, passwordTokens } from "../db/schema.js";
 import { findValidToken } from "../passwordTokens.js";
 import { logger } from "../logger.js";
+import { validate, INVALID, requiredText, text } from "../validation.js";
 import {
   authMiddleware,
   AuthRequest,
@@ -26,18 +27,20 @@ function sanitize(user: typeof users.$inferSelect) {
 // POST /api/auth/login
 router.post("/login", async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body as { email?: string; password?: string };
-    logger.info("Login attempt", { email });
-
-    if (!email || !password) {
+    const { email, password } = req.body as { email?: unknown; password?: unknown };
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
       res.status(400).json({ error: "Email and password are required." });
       return;
     }
 
+    logger.info("Login attempt", { email });
     const [user] = await db.select().from(users).where(eq(users.email, email.trim().toLowerCase()));
     // An invited user who hasn't chosen a password yet can't log in (same message as unknown)
     if (!user || user.passwordHash === null) {
-      logger.warn(user ? "Login failed — invite not accepted yet" : "Login failed — user not found", { email });
+      logger.warn(
+        user ? "Login failed — invite not accepted yet" : "Login failed — user not found",
+        { email }
+      );
       res.status(401).json({ error: "Invalid email or password." });
       return;
     }
@@ -92,19 +95,22 @@ router.get("/me", authMiddleware, async (req: AuthRequest, res: Response) => {
 // PUT /api/auth/me
 router.put("/me", authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
-    const { firstName, lastName, phone } = req.body as {
-      firstName?: string;
-      lastName?: string;
-      phone?: string;
-    };
+    // Names can be left out (unchanged) but not blanked; phone can be cleared
+    const input = await validate(res, () => ({
+      firstName:
+        req.body.firstName === undefined
+          ? undefined
+          : requiredText(req.body.firstName, "First name", 100),
+      lastName:
+        req.body.lastName === undefined
+          ? undefined
+          : requiredText(req.body.lastName, "Last name", 100),
+      phone: text(req.body.phone, "Phone", { max: 50 }),
+    }));
+    if (input === INVALID) return;
     const [updated] = await db
       .update(users)
-      .set({
-        firstName: firstName?.trim(),
-        lastName: lastName?.trim(),
-        phone: phone?.trim() || null,
-        updatedAt: new Date(),
-      })
+      .set({ ...input, updatedAt: new Date() })
       .where(eq(users.id, req.userId!))
       .returning();
     res.json(sanitize(updated));
@@ -118,33 +124,37 @@ router.put("/me", authMiddleware, async (req: AuthRequest, res: Response) => {
 router.put("/me/password", authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
     const { currentPassword, newPassword } = req.body as {
-      currentPassword?: string;
-      newPassword?: string;
+      currentPassword?: unknown;
+      newPassword?: unknown;
     };
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
+      res.status(400).json({ error: "Current and new password are required." });
+      return;
+    }
     const [user] = await db.select().from(users).where(eq(users.id, req.userId!));
     // A logged-in user always has a password (sessions only start after one is set)
     if (!user?.passwordHash) {
       res.status(400).json({ error: "No password set for this account." });
       return;
     }
-    const valid = await bcrypt.compare(currentPassword ?? "", user.passwordHash);
+    const valid = await bcrypt.compare(currentPassword, user.passwordHash);
     if (!valid) {
       res.status(401).json({ error: "Current password is incorrect." });
       return;
     }
-    const isSame = await bcrypt.compare(newPassword ?? "", user.passwordHash);
+    const isSame = await bcrypt.compare(newPassword, user.passwordHash);
     if (isSame) {
       res.status(400).json({ error: "New password must be different from your current password." });
       return;
     }
-    if (!PASSWORD_REGEX.test(newPassword ?? "")) {
+    if (!PASSWORD_REGEX.test(newPassword)) {
       res.status(400).json({
         error:
           "New password must be at least 8 characters and include an uppercase letter, a number, and a special character.",
       });
       return;
     }
-    const passwordHash = await bcrypt.hash(newPassword!, 12);
+    const passwordHash = await bcrypt.hash(newPassword, 12);
     await db
       .update(users)
       .set({ passwordHash, updatedAt: new Date() })
@@ -184,21 +194,25 @@ router.get("/invite/:token", async (req: Request, res: Response) => {
 // POST /api/auth/set-password — { token, password }: accept the invite, then log in.
 router.post("/set-password", async (req: Request, res: Response) => {
   try {
-    const { token, password } = req.body as { token?: string; password?: string };
-    if (!PASSWORD_REGEX.test(password ?? "")) {
+    const { token, password } = req.body as { token?: unknown; password?: unknown };
+    if (
+      typeof token !== "string" ||
+      typeof password !== "string" ||
+      !PASSWORD_REGEX.test(password)
+    ) {
       res.status(400).json({
         error:
           "Password must be at least 8 characters and include an uppercase letter, a number, and a special character.",
       });
       return;
     }
-    const invite = await findValidToken(token ?? "", "invite");
+    const invite = await findValidToken(token, "invite");
     if (!invite) {
       res.status(410).json({ error: "This link has expired or was already used." });
       return;
     }
 
-    const passwordHash = await bcrypt.hash(password!, 12);
+    const passwordHash = await bcrypt.hash(password, 12);
     const user = await db.transaction(async (tx) => {
       // Mark the link used first (guarded on used_at IS NULL) so two simultaneous
       // submissions can't both succeed

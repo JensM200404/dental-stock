@@ -59,6 +59,10 @@ export default function ProfilePage() {
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
+    if (!form.firstName.trim() || !form.lastName.trim()) {
+      toast.error(t.namesRequired);
+      return;
+    }
     setSaving(true);
     try {
       await authApi.updateMe(form);
@@ -188,17 +192,18 @@ export default function ProfilePage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="label">{t.firstName}</label>
-                <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} />
+                <input className="input" maxLength={100} value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} />
               </div>
               <div>
                 <label className="label">{t.lastName}</label>
-                <input className="input" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} />
+                <input className="input" maxLength={100} value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} />
               </div>
               <div className="col-span-2">
                 <label className="label">{t.phone}</label>
                 <input
                   className="input"
                   value={form.phone}
+                  maxLength={50}
                   onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                   placeholder={t.phonePlaceholder}
                 />

@@ -16,9 +16,11 @@ import { eq, count, isNull, and, ne, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { locations, products } from "../db/schema.js";
 import { logger } from "../logger.js";
+import { validateIdParam } from "../validation.js";
 import { adminMiddleware } from "../middleware/auth.js";
 
 const router = Router();
+router.param("id", validateIdParam);
 
 const MAX_NAME = 100;
 
@@ -74,12 +76,17 @@ function readNames(body: unknown): { nameEn: string; nameNl: string } | string {
   const en = typeof nameEn === "string" ? nameEn.trim() : "";
   const nl = typeof nameNl === "string" ? nameNl.trim() : "";
   if (!en) return "English name is required.";
-  if (en.length > MAX_NAME || nl.length > MAX_NAME) return `Names can be at most ${MAX_NAME} characters.`;
+  if (en.length > MAX_NAME || nl.length > MAX_NAME)
+    return `Names can be at most ${MAX_NAME} characters.`;
   return { nameEn: en, nameNl: nl || en };
 }
 
 /** True if a sibling (same parent) already uses either name. */
-async function nameTaken(parentId: number | null, names: { nameEn: string; nameNl: string }, exceptId?: number) {
+async function nameTaken(
+  parentId: number | null,
+  names: { nameEn: string; nameNl: string },
+  exceptId?: number
+) {
   const [hit] = await db
     .select({ id: locations.id })
     .from(locations)

@@ -13,8 +13,19 @@ import {
 import { locationSelect, joinLocation, toLocationNames } from "../locationNames.js";
 import { logger } from "../logger.js";
 import { AuthRequest, adminMiddleware } from "../middleware/auth.js";
+import {
+  ValidationError,
+  MAX_QUANTITY,
+  int,
+  requiredText,
+  text,
+  validate,
+  INVALID,
+  validateIdParam,
+} from "../validation.js";
 
 const router = Router();
+router.param("id", validateIdParam);
 
 // Shared select shape — joins category name so frontend API stays unchanged
 const productSelect = (userId: number) => ({
@@ -59,11 +70,50 @@ async function locationExists(id: unknown) {
   return Boolean(hit);
 }
 
+async function categoryExists(id: number) {
+  const [hit] = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(eq(categories.id, id));
+  return Boolean(hit);
+}
+
+/**
+ * Validate a product body. `create` requires name, category, unit and location;
+ * `update` only checks the fields that are present. Throws ValidationError (→ 400).
+ * Unknown fields are ignored.
+ */
+async function readProductInput(body: Record<string, unknown>, mode: "create" | "update") {
+  const required = mode === "create";
+  const input = {
+    name: required
+      ? requiredText(body.name, "Name", 255)
+      : body.name === undefined
+        ? undefined
+        : requiredText(body.name, "Name", 255),
+    categoryId: int(body.categoryId, "Category", { min: 1, max: 2_147_483_647, required }),
+    quantity: int(body.quantity, "Quantity"),
+    minQuantity: int(body.minQuantity, "Minimum quantity"),
+    unit: body.unit as Unit | undefined,
+    locationId: int(body.locationId, "Location", { min: 1, max: 2_147_483_647, required }),
+    notes: text(body.notes, "Notes", { max: 2000 }),
+  };
+  if ((required || input.unit !== undefined) && !isUnit(input.unit))
+    throw new ValidationError(INVALID_UNIT);
+  if (input.categoryId !== undefined && !(await categoryExists(input.categoryId))) {
+    throw new ValidationError("Please choose a valid category.");
+  }
+  if (input.locationId !== undefined && !(await locationExists(input.locationId))) {
+    throw new ValidationError("Please choose a valid storage location.");
+  }
+  return input;
+}
+
 // GET /api/products?page=1&limit=15
 router.get("/", async (req: AuthRequest, res: Response) => {
   try {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
-    const limit = Math.min(100, parseInt(req.query.limit as string) || 15);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 15));
     const offset = (page - 1) * limit;
 
     logger.info("Fetching products", { page, limit, userId: req.userId });
@@ -95,9 +145,8 @@ router.get("/all", async (req: AuthRequest, res: Response) => {
   try {
     logger.info("Fetching all products (unpaginated)", { userId: req.userId });
 
-    const rows = (
-      await baseProductQuery(req.userId!).orderBy(products.name).limit(1000) // safety cap
-    ).map(toProduct);
+    const rows = (await baseProductQuery(req.userId!).orderBy(products.name).limit(1000)) // safety cap
+      .map(toProduct);
 
     logger.info(`Found ${rows.length} products total`);
     res.json(rows);
@@ -170,34 +219,23 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
 // POST /api/products — expects categoryId
 router.post("/", async (req: Request, res: Response) => {
   try {
-    const { name, categoryId, quantity, minQuantity, unit, locationId, notes } = req.body as {
-      name: string;
-      categoryId: number;
-      quantity: number;
-      minQuantity: number;
-      unit: Unit;
-      locationId: number;
-      notes?: string;
-    };
-    if (!isUnit(unit)) {
-      res.status(400).json({ error: INVALID_UNIT });
-      return;
-    }
-    if (!(await locationExists(locationId))) {
-      res.status(400).json({ error: "Please choose a valid storage location." });
-      return;
-    }
-    logger.info(`Creating product`, { name, categoryId, locationId });
+    const input = await validate(res, () => readProductInput(req.body, "create"));
+    if (input === INVALID) return;
+    logger.info(`Creating product`, {
+      name: input.name,
+      categoryId: input.categoryId,
+      locationId: input.locationId,
+    });
     const [created] = await db
       .insert(products)
       .values({
-        name,
-        categoryId,
-        quantity,
-        minQuantity,
-        unit,
-        locationId,
-        notes: notes ?? null,
+        name: input.name!,
+        categoryId: input.categoryId!,
+        quantity: input.quantity, // DB default 0 when omitted
+        minQuantity: input.minQuantity,
+        unit: input.unit!,
+        locationId: input.locationId!,
+        notes: input.notes ?? null,
       })
       .returning();
     logger.info(`Product created`, { id: created.id, name: created.name });
@@ -209,33 +247,14 @@ router.post("/", async (req: Request, res: Response) => {
 });
 
 // PUT /api/products/:id
-// PUT /api/products/:id
 // A changed `quantity` is recorded as an "adjustment" stock movement (same as
 // POST /:id/adjust with type "adjustment"), so stock never changes without a trace.
 router.put("/:id", async (req: AuthRequest, res: Response) => {
   try {
     const id = parseInt(req.params.id);
-    const { name, categoryId, quantity, minQuantity, unit, locationId, notes } = req.body as {
-      name?: string;
-      categoryId?: number;
-      quantity?: number;
-      minQuantity?: number;
-      unit?: Unit;
-      locationId?: number;
-      notes?: string | null;
-    };
-    if (unit !== undefined && !isUnit(unit)) {
-      res.status(400).json({ error: INVALID_UNIT });
-      return;
-    }
-    if (locationId !== undefined && !(await locationExists(locationId))) {
-      res.status(400).json({ error: "Please choose a valid storage location." });
-      return;
-    }
-    if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 0)) {
-      res.status(400).json({ error: "Quantity must be a whole number of 0 or more." });
-      return;
-    }
+    const input = await validate(res, () => readProductInput(req.body, "update"));
+    if (input === INVALID) return;
+    const { name, categoryId, quantity, minQuantity, unit, locationId, notes } = input;
     logger.info(`Updating product`, { id });
 
     const updated = await db.transaction(async (tx) => {
@@ -268,7 +287,11 @@ router.put("/:id", async (req: AuthRequest, res: Response) => {
           quantity, // for adjustments this is the new total, as in POST /:id/adjust
           note: null,
         });
-        logger.info("Stock change via product edit", { id, before: current.quantity, after: quantity });
+        logger.info("Stock change via product edit", {
+          id,
+          before: current.quantity,
+          after: quantity,
+        });
       }
       return row;
     });
@@ -308,10 +331,14 @@ router.post("/:id/adjust", async (req: AuthRequest, res: Response) => {
       note?: string;
     };
 
-    if (!quantity || !Number.isInteger(quantity) || quantity <= 0) {
-      res.status(400).json({ error: "Quantity must be a positive integer." });
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_QUANTITY) {
+      res
+        .status(400)
+        .json({ error: `Quantity must be a whole number between 1 and ${MAX_QUANTITY}.` });
       return;
     }
+    const cleanNote = await validate(res, () => text(note, "Note", { max: 500 }));
+    if (cleanNote === INVALID) return;
     if (!["restock", "use", "adjustment"].includes(type)) {
       res.status(400).json({ error: "Invalid adjustment type." });
       return;
@@ -351,7 +378,7 @@ router.post("/:id/adjust", async (req: AuthRequest, res: Response) => {
       userId: req.userId ?? null,
       type,
       quantity,
-      note: note ?? null,
+      note: cleanNote ?? null,
     });
     res.json(updated);
   } catch (err) {

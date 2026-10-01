@@ -3,8 +3,10 @@ import { eq, asc } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { categories } from "../db/schema.js";
 import { logger } from "../logger.js";
+import { validateIdParam, validate, INVALID, requiredText } from "../validation.js";
 
 const router = Router();
+router.param("id", validateIdParam);
 
 router.get("/", async (_req: Request, res: Response) => {
   try {
@@ -20,14 +22,10 @@ router.get("/", async (_req: Request, res: Response) => {
 
 router.post("/", async (req: Request, res: Response) => {
   try {
-    const { name } = req.body as { name?: string };
-    if (!name?.trim()) {
-      logger.warn("Create category rejected — name missing");
-      res.status(400).json({ error: "Name is required" });
-      return;
-    }
-    logger.info(`Creating category`, { name: name.trim() });
-    const [created] = await db.insert(categories).values({ name: name.trim() }).returning();
+    const name = await validate(res, () => requiredText(req.body.name, "Name", 100));
+    if (name === INVALID) return;
+    logger.info(`Creating category`, { name });
+    const [created] = await db.insert(categories).values({ name }).returning();
     logger.info(`Category created`, { id: created.id, name: created.name });
     res.status(201).json(created);
   } catch (err: any) {

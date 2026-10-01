@@ -239,6 +239,15 @@ Commit the `drizzle/` folder — it is the source of truth for schema history.
 - Password hash never returned in any API response
 - Never sent by email: new users choose their own via a one-time invite link (see [Authentication & Accounts](#authentication--accounts))
 
+### Input validation
+- Every route validates its input before touching the database (`server/src/validation.ts`): types, required fields, whole numbers within range (quantities 0–1,000,000), text lengths matching the column sizes, valid email addresses, and that referenced categories/locations exist. Bad input gets a `400` with a clear message instead of a `500` or bad data
+- `:id` route parameters must be positive integers (`router.param("id", validateIdParam)`)
+- Malformed JSON gets a JSON `400`; unexpected errors a generic JSON `500` (never Express's HTML error page with a stack trace)
+- The client checks the same limits up front so users see translated messages
+
+### Timestamps
+All timestamp columns are `timestamptz`, so stored moments don't depend on the database server's time zone (migration `0008` converted the old `timestamp` columns).
+
 ### Rate limiting
 - Login endpoint limited to **10 attempts per IP per 15 minutes**
 - Returns HTTP 429 with a translated error message when exceeded

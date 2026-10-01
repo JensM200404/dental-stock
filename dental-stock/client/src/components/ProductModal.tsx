@@ -4,6 +4,8 @@ import { type Product, type ProductInput, type Category, categoriesApi } from ".
 import { useLang } from "../i18n/LangContext";
 import Modal from "./Modal";
 import { UNITS, unitLabel, type Unit } from "../units";
+
+const MAX_QUANTITY = 1_000_000;
 import LocationPicker from "./LocationPicker";
 
 
@@ -106,6 +108,11 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
       setError(t.selectCategory);
       return;
     }
+    // Same limits as the server (server/src/validation.ts)
+    if (form.quantity > MAX_QUANTITY || form.minQuantity > MAX_QUANTITY) {
+      setError(t.quantityTooLarge(MAX_QUANTITY));
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -141,6 +148,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
             <input
               className="input"
               value={form.name}
+              maxLength={255}
               onChange={(e) => set("name", e.target.value)}
               placeholder={t.productNamePlaceholder}
               autoFocus
@@ -180,6 +188,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
                 <input
                   className="input"
                   value={newCatName}
+                  maxLength={100}
                   onChange={(e) => setNewCatName(e.target.value)}
                   placeholder={t.newCategoryPlaceholder}
                   autoFocus
@@ -225,7 +234,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
               min="0"
               className="input tnum"
               value={form.quantity}
-              onChange={(e) => set("quantity", parseInt(e.target.value) || 0)}
+              onChange={(e) => set("quantity", Math.max(0, parseInt(e.target.value) || 0))}
             />
           </div>
 
@@ -236,7 +245,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
               min="0"
               className="input tnum"
               value={form.minQuantity}
-              onChange={(e) => set("minQuantity", parseInt(e.target.value) || 0)}
+              onChange={(e) => set("minQuantity", Math.max(0, parseInt(e.target.value) || 0))}
             />
           </div>
 
@@ -246,6 +255,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
               className="input resize-none"
               rows={2}
               value={form.notes}
+              maxLength={2000}
               onChange={(e) => set("notes", e.target.value)}
               placeholder={t.notesPlaceholder}
             />

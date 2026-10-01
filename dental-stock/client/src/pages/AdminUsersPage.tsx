@@ -103,19 +103,19 @@ function CreateUserModal({
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="label">{t.firstName} *</label>
-            <input className="input" value={form.firstName} onChange={(e) => set("firstName", e.target.value)} placeholder="Jan" autoFocus />
+            <input className="input" value={form.firstName} maxLength={100} onChange={(e) => set("firstName", e.target.value)} placeholder="Jan" autoFocus />
           </div>
           <div>
             <label className="label">{t.lastName} *</label>
-            <input className="input" value={form.lastName} onChange={(e) => set("lastName", e.target.value)} placeholder="Janssen" />
+            <input className="input" value={form.lastName} maxLength={100} onChange={(e) => set("lastName", e.target.value)} placeholder="Janssen" />
           </div>
           <div className="col-span-2">
             <label className="label">{t.email} *</label>
-            <input type="email" className="input" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder={t.emailPlaceholder} />
+            <input type="email" className="input" value={form.email} maxLength={255} onChange={(e) => set("email", e.target.value)} placeholder={t.emailPlaceholder} />
           </div>
           <div className="col-span-2">
             <label className="label">{t.phone}</label>
-            <input className="input" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder={t.phonePlaceholder} />
+            <input className="input" value={form.phone} maxLength={50} onChange={(e) => set("phone", e.target.value)} placeholder={t.phonePlaceholder} />
           </div>
           <p className="col-span-2 text-xs text-sand-500 bg-jade-50/60 border border-jade-100 rounded-xl px-3.5 py-2.5">
             {t.inviteHint}
