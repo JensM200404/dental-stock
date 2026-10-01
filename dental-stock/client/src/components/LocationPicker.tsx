@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { MapPin, Check } from "lucide-react";
+import { MapPin, Check, Plus, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { locationsApi, type LocationNode } from "../api";
 import { useLang } from "../i18n/LangContext";
-import { composeLocation, parseLocation, type AreaGroup } from "../location";
+import { useAuth } from "../AuthContext";
+import { useLocationTree } from "../hooks";
+import { namesFromTree, nodeName } from "../location";
 import LocationTag from "./LocationTag";
-
-// Commas separate area from spot, so they can't appear inside either part.
-const clean = (s: string) => s.replace(/,/g, "");
 
 function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
@@ -24,33 +25,127 @@ function Chip({ label, active, onClick }: { label: string; active: boolean; onCl
   );
 }
 
-/**
- * Two-step location input: pick (or type) a storage area, then a spot inside it.
- * Mount with a `key` to reset it; it reports the combined "Area, Spot" string via onChange.
- */
-export default function LocationPicker({
-  initialValue,
-  areas,
-  onChange,
+/** Inline "add a location" form (admins only): English + optional Dutch name. */
+function NewLocationForm({
+  parentId,
+  onCreated,
+  onCancel,
 }: {
-  initialValue: string;
-  areas: AreaGroup[];
-  onChange: (location: string) => void;
+  parentId: number | null;
+  onCreated: (node: LocationNode) => void;
+  onCancel: () => void;
 }) {
   const { t } = useLang();
-  const parsed = parseLocation(initialValue);
-  const [area, setArea] = useState(initialValue ? parsed.area : "");
-  const [spot, setSpot] = useState(parsed.spot ?? "");
+  const [nameEn, setNameEn] = useState("");
+  const [nameNl, setNameNl] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  const update = (nextArea: string, nextSpot: string) => {
-    setArea(nextArea);
-    setSpot(nextSpot);
-    onChange(composeLocation(nextArea, nextSpot));
+  const submit = async () => {
+    if (!nameEn.trim()) {
+      setError(t.nameEnRequired);
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const res = await locationsApi.create({ nameEn, nameNl, parentId });
+      onCreated(res.data);
+    } catch (err: any) {
+      setError(err?.response?.status === 409 ? t.locationNameTaken : t.toastError);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const currentArea = areas.find((a) => a.area.toLowerCase() === area.trim().toLowerCase());
-  const spotOptions = (currentArea?.spots ?? []).flatMap((s) => (s.spot ? [s.spot] : []));
-  const preview = composeLocation(area, spot);
+  // This sits inside the product <form>, so Enter must not submit the product.
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      submit();
+    }
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      onCancel();
+    }
+  };
+
+  return (
+    <div className="mt-2 p-3 rounded-xl bg-paper-card border border-jade-200 animate-fade-in">
+      <div className="grid grid-cols-2 gap-2">
+        <input
+          autoFocus
+          className="input !py-2"
+          placeholder={`${t.nameEnLabel} *`}
+          value={nameEn}
+          onChange={(e) => setNameEn(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <input
+          className="input !py-2"
+          placeholder={t.nameNlLabel}
+          value={nameNl}
+          onChange={(e) => setNameNl(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+      </div>
+      {error && <p className="text-xs text-coral-600 mt-2">{error}</p>}
+      <div className="flex justify-end gap-2 mt-2">
+        <button type="button" onClick={onCancel} className="btn-ghost !py-1.5 !px-3 !text-xs">
+          {t.cancel}
+        </button>
+        <button type="button" onClick={submit} disabled={saving} className="btn-primary !py-1.5 !px-3 !text-xs">
+          <Plus size={13} /> {t.add}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Choose where a product is stored: first an area, then (optionally) a spot in it.
+ * `value` is the chosen location id — the spot if one is picked, otherwise the area.
+ * Admins can add a missing area/spot inline; everyone else picks from what exists.
+ */
+export default function LocationPicker({
+  value,
+  onChange,
+}: {
+  value: number | null;
+  onChange: (locationId: number) => void;
+}) {
+  const { t, lang } = useLang();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const { tree } = useLocationTree();
+  const isAdmin = user?.role === "admin";
+  const [adding, setAdding] = useState<"area" | "spot" | null>(null);
+
+  const selectedArea = tree.find((a) => a.id === value || a.children.some((c) => c.id === value)) ?? null;
+  const selectedSpotId = selectedArea && selectedArea.id !== value ? value : null;
+  const preview = namesFromTree(tree, value);
+
+  const created = async (node: LocationNode) => {
+    await queryClient.invalidateQueries({ queryKey: ["locations"] });
+    setAdding(null);
+    onChange(node.id);
+  };
+
+  const addChip = (kind: "area" | "spot") =>
+    isAdmin && (
+      <button
+        type="button"
+        onClick={() => setAdding(adding === kind ? null : kind)}
+        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-dashed transition-colors ${
+          adding === kind
+            ? "border-jade-400 text-jade-700 bg-jade-50"
+            : "border-sand-300 text-sand-500 hover:border-jade-400 hover:text-jade-700"
+        }`}
+      >
+        {adding === kind ? <X size={11} /> : <Plus size={11} />}
+        {kind === "area" ? t.newArea : t.newSpot}
+      </button>
+    );
 
   return (
     <div className="rounded-2xl border border-jade-100 bg-jade-50/50 overflow-hidden">
@@ -60,8 +155,8 @@ export default function LocationPicker({
         </span>
         <div className="min-w-0 h-7 flex items-center">
           {preview ? (
-            <div key={preview} className="animate-fade-in min-w-0">
-              <LocationTag location={preview} size="sm" />
+            <div key={value ?? ""} className="animate-fade-in min-w-0">
+              <LocationTag loc={preview} size="sm" />
             </div>
           ) : (
             <span className="text-xs text-sand-400">{t.locNotSet}</span>
@@ -76,33 +171,28 @@ export default function LocationPicker({
             <span className="w-5 h-5 rounded-full bg-jade-600 text-white text-[11px] flex items-center justify-center">1</span>
             {t.locArea}
           </p>
-          {areas.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {areas.map((a) => (
-                <Chip
-                  key={a.area}
-                  label={a.area}
-                  active={a.area.toLowerCase() === area.trim().toLowerCase()}
-                  // switching area clears the spot, since spots belong to an area
-                  onClick={() => update(a.area, a.area === currentArea?.area ? spot : "")}
-                />
-              ))}
-            </div>
-          )}
-          <input
-            className="input !bg-paper-card"
-            value={area}
-            onChange={(e) => update(clean(e.target.value), spot)}
-            placeholder={areas.length > 0 ? t.locAreaPlaceholderOr : t.locAreaPlaceholder}
-          />
+          <div className="flex flex-wrap gap-1.5">
+            {tree.map((a) => (
+              <Chip
+                key={a.id}
+                label={nodeName(a, lang)}
+                active={selectedArea?.id === a.id}
+                // choosing an area clears the spot, since spots belong to an area
+                onClick={() => selectedArea?.id !== a.id && onChange(a.id)}
+              />
+            ))}
+            {addChip("area")}
+          </div>
+          {adding === "area" && <NewLocationForm parentId={null} onCreated={created} onCancel={() => setAdding(null)} />}
+          {tree.length === 0 && !isAdmin && <p className="text-xs text-sand-500">{t.askAdminForLocation}</p>}
         </div>
 
         {/* Step 2: spot — only once an area is chosen */}
-        <div className={`transition-opacity duration-200 ${area.trim() ? "" : "opacity-40 pointer-events-none"}`}>
+        <div className={`transition-opacity duration-200 ${selectedArea ? "" : "opacity-40 pointer-events-none"}`}>
           <p className="text-xs font-semibold text-ink mb-2 flex items-center gap-2">
             <span
               className={`w-5 h-5 rounded-full text-[11px] flex items-center justify-center transition-colors ${
-                area.trim() ? "bg-jade-600 text-white" : "bg-sand-200 text-sand-500"
+                selectedArea ? "bg-jade-600 text-white" : "bg-sand-200 text-sand-500"
               }`}
             >
               2
@@ -110,26 +200,29 @@ export default function LocationPicker({
             {t.locSpot}
             <span className="font-normal text-sand-400">{t.optional}</span>
           </p>
-          {spotOptions.length > 0 && (
-            <div key={currentArea?.area} className="flex flex-wrap gap-1.5 mb-2 animate-fade-in">
-              {spotOptions.map((s) => (
+          {selectedArea && (
+            <div key={selectedArea.id} className="flex flex-wrap gap-1.5 animate-fade-in">
+              {selectedArea.children.map((s) => (
                 <Chip
-                  key={s}
-                  label={s}
-                  active={s.toLowerCase() === spot.trim().toLowerCase()}
-                  onClick={() => update(area, s.toLowerCase() === spot.trim().toLowerCase() ? "" : s)}
+                  key={s.id}
+                  label={nodeName(s, lang)}
+                  active={selectedSpotId === s.id}
+                  // clicking the chosen spot again stores the product in the area itself
+                  onClick={() => onChange(selectedSpotId === s.id ? selectedArea.id : s.id)}
                 />
               ))}
+              {addChip("spot")}
+              {selectedArea.children.length === 0 && !isAdmin && (
+                <span className="text-xs text-sand-400 self-center">{t.noSpotsInArea}</span>
+              )}
             </div>
           )}
-          <input
-            className="input !bg-paper-card"
-            value={spot}
-            onChange={(e) => update(area, clean(e.target.value))}
-            placeholder={t.locSpotPlaceholder}
-            tabIndex={area.trim() ? 0 : -1}
-          />
+          {adding === "spot" && selectedArea && (
+            <NewLocationForm parentId={selectedArea.id} onCreated={created} onCancel={() => setAdding(null)} />
+          )}
         </div>
+
+        {!isAdmin && tree.length > 0 && <p className="text-xs text-sand-400">{t.askAdminForLocation}</p>}
       </div>
     </div>
   );

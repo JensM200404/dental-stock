@@ -3,14 +3,16 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, Download, Package, MapPin, LayoutGrid, List, X } from "lucide-react";
 import * as XLSX from "xlsx";
-import { productsApi, categoriesApi, type Product } from "../api";
+import { productsApi, categoriesApi, type ProductInput } from "../api";
 import { useLang } from "../i18n/LangContext";
 import ProductModal from "../components/ProductModal";
 import { useToast } from "../components/Toast";
 import Pagination from "../components/Pagination";
 import LocationTag from "../components/LocationTag";
 import StockBadge from "../components/StockBadge";
-import { groupByLocation, matchesSearch, parseLocation, stockState } from "../location";
+import { groupByLocation, locationLabel, matchesSearch, nodeName, stockState } from "../location";
+import { useLocationTree } from "../hooks";
+import { unitLabel } from "../units";
 
 const PAGE_SIZE = 15;
 type View = "location" | "list";
@@ -24,8 +26,9 @@ function readView(): View {
 }
 
 export default function InventoryPage() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const navigate = useNavigate();
+  const { tree } = useLocationTree();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -36,7 +39,9 @@ export default function InventoryPage() {
   const [view, setViewState] = useState<View>(readView);
   const [modalOpen, setModalOpen] = useState(false);
 
-  const areaFilter = params.get("area") ?? "";
+  // ?area=<id> — set by the chips below and by links from the Find page
+  const areaFilter = Number(params.get("area")) || null;
+  const filteredArea = tree.find((a) => a.id === areaFilter) ?? null;
 
   const setView = (v: View) => {
     setViewState(v);
@@ -47,9 +52,9 @@ export default function InventoryPage() {
     }
   };
 
-  const setAreaFilter = (area: string) => {
+  const setAreaFilter = (areaId: number | null) => {
     setPage(1);
-    setParams(area ? { area } : {}, { replace: true });
+    setParams(areaId ? { area: String(areaId) } : {}, { replace: true });
   };
 
   // Filter over the full product list so filters and grouping see every product, not just one page.
@@ -65,23 +70,22 @@ export default function InventoryPage() {
     select: (res) => res.data,
   });
 
-  const allAreas = groupByLocation(products).map((a) => a.area);
-
   const filtered = products.filter((p) => {
-    const matchArea = !areaFilter || parseLocation(p.location).area.toLowerCase() === areaFilter.toLowerCase();
+    const matchArea = !areaFilter || p.areaId === areaFilter;
     const matchCat = categoryFilter === "All" || p.category === categoryFilter;
     const matchStatus = statusFilter === "All" || stockState(p) === statusFilter;
     return matchArea && matchesSearch(p, search) && matchCat && matchStatus;
   });
 
-  const grouped = groupByLocation(filtered);
+  const grouped = groupByLocation(filtered, lang);
   // List view: sorted by location so neighbouring rows are physically near each other
   const listRows = grouped.flatMap((a) => a.spots.flatMap((s) => s.products));
   const totalPages = Math.max(1, Math.ceil(listRows.length / PAGE_SIZE));
   const pagedRows = listRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const handleCreate = async (data: Omit<Product, "id" | "createdAt" | "updatedAt">) => {
+  const handleCreate = async (data: ProductInput) => {
     await productsApi.create(data);
+    queryClient.invalidateQueries({ queryKey: ["locations"] });
     queryClient.invalidateQueries({ queryKey: ["products"] });
     queryClient.invalidateQueries({ queryKey: ["products-all"] });
     toast.success(t.toastProductCreated);
@@ -89,14 +93,14 @@ export default function InventoryPage() {
 
   const handleExport = async () => {
     const res = await productsApi.listAll();
-    const rows = groupByLocation(res.data)
+    const rows = groupByLocation(res.data, lang)
       .flatMap((a) => a.spots.flatMap((s) => s.products))
       .map((p) => ({
-        [t.location]: p.location,
+        [t.location]: locationLabel(p, lang),
         [t.product]: p.name,
         [t.category]: p.category,
         [t.quantity]: p.quantity,
-        [t.unit]: p.unit,
+        [t.unit]: unitLabel(t, p.unit, p.quantity),
         [t.minThreshold]: p.minQuantity,
         [t.status]: p.quantity === 0 ? t.badgeOut : p.quantity <= p.minQuantity ? t.badgeLow : t.badgeOk,
         [t.notes]: p.notes ?? "",
@@ -145,7 +149,7 @@ export default function InventoryPage() {
       <div className="flex items-end justify-between reveal">
         <div>
           <p className="panel-title mb-1.5">{t.appSubtitle}</p>
-          <h1 className="text-3xl font-semibold text-ink">{areaFilter || t.inventory}</h1>
+          <h1 className="text-3xl font-semibold text-ink">{filteredArea ? nodeName(filteredArea, lang) : t.inventory}</h1>
           <p className="text-sand-500 text-sm mt-1">{t.inventorySubtitle(filtered.length, products.length)}</p>
         </div>
         <div className="flex gap-2">
@@ -161,19 +165,19 @@ export default function InventoryPage() {
       {/* Area chips — jump straight to a cabinet */}
       <div className="flex gap-2 flex-wrap reveal" style={{ ["--d" as any]: "60ms" }}>
         <button
-          onClick={() => setAreaFilter("")}
+          onClick={() => setAreaFilter(null)}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold border transition-all ${
             !areaFilter ? "bg-ink text-white border-ink" : "bg-paper-card border-sand-200 text-sand-600 hover:border-jade-300"
           }`}
         >
           {t.allAreas}
         </button>
-        {allAreas.map((area) => {
-          const active = area.toLowerCase() === areaFilter.toLowerCase();
+        {tree.map((area) => {
+          const active = area.id === areaFilter;
           return (
             <button
-              key={area}
-              onClick={() => setAreaFilter(active ? "" : area)}
+              key={area.id}
+              onClick={() => setAreaFilter(active ? null : area.id)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold border transition-all ${
                 active
                   ? "bg-jade-600 text-white border-jade-600 shadow-jade"
@@ -181,7 +185,7 @@ export default function InventoryPage() {
               }`}
             >
               <MapPin size={13} />
-              {area}
+              {nodeName(area, lang)}
               {active && <X size={13} />}
             </button>
           );
@@ -254,7 +258,7 @@ export default function InventoryPage() {
         <div key={`loc|${areaFilter}`} className="space-y-5">
           {grouped.map((a, ai) => (
             <section
-              key={a.area}
+              key={a.areaId}
               className="card overflow-hidden reveal-fast"
               style={{ ["--d" as any]: `${ai * 50}ms` }}
             >
@@ -270,7 +274,7 @@ export default function InventoryPage() {
                 {a.lowCount > 0 && <span className="badge-low">{t.lowCount(a.lowCount)}</span>}
               </div>
               {a.spots.map((s) => (
-                <div key={s.spot ?? ""} className="border-b border-sand-200/60 last:border-b-0">
+                <div key={s.spotId ?? "area"} className="border-b border-sand-200/60 last:border-b-0">
                   <div className="px-6 pt-3 pb-1.5 flex items-center gap-2">
                     <span className="text-xs font-mono font-semibold uppercase tracking-[0.14em] text-jade-700">
                       {s.spot ?? t.noSpot}
@@ -294,7 +298,7 @@ export default function InventoryPage() {
                             <span
                               className={`w-24 text-right text-sm font-semibold tnum ${state === "ok" ? "text-ink" : "text-coral-500"}`}
                             >
-                              {p.quantity} <span className="font-normal text-sand-400 text-xs">{p.unit}</span>
+                              {p.quantity} <span className="font-normal text-sand-400 text-xs">{unitLabel(t, p.unit, p.quantity)}</span>
                             </span>
                           </button>
                         </li>
@@ -331,7 +335,7 @@ export default function InventoryPage() {
                     className="hover:bg-jade-50/40 transition-colors cursor-pointer group"
                   >
                     <td className="px-6 py-3">
-                      <LocationTag location={p.location} />
+                      <LocationTag loc={p} />
                     </td>
                     <td className="px-6 py-3">
                       <span className="font-semibold text-ink group-hover:text-jade-700 transition-colors">{p.name}</span>
@@ -341,7 +345,7 @@ export default function InventoryPage() {
                     </td>
                     <td className="px-6 py-3 text-right">
                       <span className={`font-semibold tnum ${state === "ok" ? "text-ink" : "text-coral-500"}`}>
-                        {p.quantity} <span className="font-normal text-sand-400 text-xs">{p.unit}</span>
+                        {p.quantity} <span className="font-normal text-sand-400 text-xs">{unitLabel(t, p.unit, p.quantity)}</span>
                       </span>
                     </td>
                     <td className="px-6 py-3">

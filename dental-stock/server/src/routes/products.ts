@@ -1,7 +1,16 @@
 import { Router, Request, Response } from "express";
 import { eq, desc, sql, and, count } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { products, stockMovements, users, userPins, categories } from "../db/schema.js";
+import {
+  products,
+  stockMovements,
+  users,
+  userPins,
+  categories,
+  locations,
+  productUnitEnum,
+} from "../db/schema.js";
+import { locationSelect, joinLocation, toLocationNames } from "../locationNames.js";
 import { logger } from "../logger.js";
 import { AuthRequest } from "../middleware/auth.js";
 
@@ -16,17 +25,38 @@ const productSelect = (userId: number) => ({
   quantity: products.quantity,
   minQuantity: products.minQuantity,
   unit: products.unit,
-  location: products.location,
+  locationId: products.locationId,
+  ...locationSelect,
   notes: products.notes,
   createdAt: products.createdAt,
   updatedAt: products.updatedAt,
   pinned: sql<boolean>`CASE WHEN ${userPins.userId} IS NOT NULL THEN true ELSE false END`,
 });
 
-function withJoins(query: any, userId: number) {
-  return query
-    .innerJoin(categories, eq(products.categoryId, categories.id))
-    .leftJoin(userPins, and(eq(userPins.productId, products.id), eq(userPins.userId, userId)));
+// Product rows with category, location (area/spot names) and the caller's pin state joined in.
+function baseProductQuery(userId: number) {
+  const q = db
+    .select(productSelect(userId))
+    .from(products)
+    .innerJoin(categories, eq(products.categoryId, categories.id));
+  return joinLocation(q, products.locationId).leftJoin(
+    userPins,
+    and(eq(userPins.productId, products.id), eq(userPins.userId, userId))
+  );
+}
+
+// Flatten the joined location columns into areaId/areaNameEn/... (see locationNames.ts)
+const toProduct = toLocationNames;
+
+type Unit = (typeof productUnitEnum.enumValues)[number];
+const isUnit = (u: unknown): u is Unit =>
+  typeof u === "string" && (productUnitEnum.enumValues as readonly string[]).includes(u);
+const INVALID_UNIT = `Unit must be one of: ${productUnitEnum.enumValues.join(", ")}.`;
+
+async function locationExists(id: unknown) {
+  if (typeof id !== "number" || !Number.isInteger(id)) return false;
+  const [hit] = await db.select({ id: locations.id }).from(locations).where(eq(locations.id, id));
+  return Boolean(hit);
 }
 
 // GET /api/products?page=1&limit=15
@@ -40,17 +70,9 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
     const [{ value: total }] = await db.select({ value: count() }).from(products);
 
-    const rows = await db
-      .select(productSelect(req.userId!))
-      .from(products)
-      .innerJoin(categories, eq(products.categoryId, categories.id))
-      .leftJoin(
-        userPins,
-        and(eq(userPins.productId, products.id), eq(userPins.userId, req.userId!))
-      )
-      .orderBy(products.name)
-      .limit(limit)
-      .offset(offset);
+    const rows = (
+      await baseProductQuery(req.userId!).orderBy(products.name).limit(limit).offset(offset)
+    ).map(toProduct);
 
     logger.info(`Found ${rows.length} products (page ${page}/${Math.ceil(Number(total) / limit)})`);
     res.json({
@@ -73,16 +95,9 @@ router.get("/all", async (req: AuthRequest, res: Response) => {
   try {
     logger.info("Fetching all products (unpaginated)", { userId: req.userId });
 
-    const rows = await db
-      .select(productSelect(req.userId!))
-      .from(products)
-      .innerJoin(categories, eq(products.categoryId, categories.id))
-      .leftJoin(
-        userPins,
-        and(eq(userPins.productId, products.id), eq(userPins.userId, req.userId!))
-      )
-      .orderBy(products.name)
-      .limit(1000); // safety cap — at this scale pagination should be introduced
+    const rows = (
+      await baseProductQuery(req.userId!).orderBy(products.name).limit(1000) // safety cap
+    ).map(toProduct);
 
     logger.info(`Found ${rows.length} products total`);
     res.json(rows);
@@ -98,15 +113,8 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
     const id = parseInt(req.params.id);
     logger.info(`Fetching product`, { id });
 
-    const [row] = await db
-      .select(productSelect(req.userId!))
-      .from(products)
-      .innerJoin(categories, eq(products.categoryId, categories.id))
-      .leftJoin(
-        userPins,
-        and(eq(userPins.productId, products.id), eq(userPins.userId, req.userId!))
-      )
-      .where(eq(products.id, id));
+    const [raw] = await baseProductQuery(req.userId!).where(eq(products.id, id));
+    const row = raw ? toProduct(raw) : undefined;
 
     if (!row) {
       logger.warn(`Product not found`, { id });
@@ -162,16 +170,24 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
 // POST /api/products — expects categoryId
 router.post("/", async (req: Request, res: Response) => {
   try {
-    const { name, categoryId, quantity, minQuantity, unit, location, notes } = req.body as {
+    const { name, categoryId, quantity, minQuantity, unit, locationId, notes } = req.body as {
       name: string;
       categoryId: number;
       quantity: number;
       minQuantity: number;
-      unit: string;
-      location: string;
+      unit: Unit;
+      locationId: number;
       notes?: string;
     };
-    logger.info(`Creating product`, { name, categoryId });
+    if (!isUnit(unit)) {
+      res.status(400).json({ error: INVALID_UNIT });
+      return;
+    }
+    if (!(await locationExists(locationId))) {
+      res.status(400).json({ error: "Please choose a valid storage location." });
+      return;
+    }
+    logger.info(`Creating product`, { name, categoryId, locationId });
     const [created] = await db
       .insert(products)
       .values({
@@ -180,7 +196,7 @@ router.post("/", async (req: Request, res: Response) => {
         quantity,
         minQuantity,
         unit,
-        location,
+        locationId,
         notes: notes ?? null,
       })
       .returning();
@@ -196,15 +212,23 @@ router.post("/", async (req: Request, res: Response) => {
 router.put("/:id", async (req: Request, res: Response) => {
   try {
     const id = parseInt(req.params.id);
-    const { name, categoryId, quantity, minQuantity, unit, location, notes } = req.body as {
+    const { name, categoryId, quantity, minQuantity, unit, locationId, notes } = req.body as {
       name?: string;
       categoryId?: number;
       quantity?: number;
       minQuantity?: number;
-      unit?: string;
-      location?: string;
+      unit?: Unit;
+      locationId?: number;
       notes?: string | null;
     };
+    if (unit !== undefined && !isUnit(unit)) {
+      res.status(400).json({ error: INVALID_UNIT });
+      return;
+    }
+    if (locationId !== undefined && !(await locationExists(locationId))) {
+      res.status(400).json({ error: "Please choose a valid storage location." });
+      return;
+    }
     logger.info(`Updating product`, { id });
     const [updated] = await db
       .update(products)
@@ -214,7 +238,7 @@ router.put("/:id", async (req: Request, res: Response) => {
         quantity,
         minQuantity,
         unit,
-        location,
+        locationId,
         notes,
         updatedAt: new Date(),
       })

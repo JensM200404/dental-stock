@@ -1,18 +1,16 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { X, Plus, Package } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { type Product, type Category, categoriesApi, productsApi } from "../api";
-import { groupByLocation } from "../location";
+import { type Product, type ProductInput, type Category, categoriesApi } from "../api";
 import { useLang } from "../i18n/LangContext";
 import Modal from "./Modal";
+import { UNITS, unitLabel, type Unit } from "../units";
 import LocationPicker from "./LocationPicker";
 
-const UNITS = ["pcs", "boxes", "packs", "bottles", "tubes", "rolls", "pairs", "sets"];
 
 interface Props {
   open: boolean;
   onClose: () => void;
-  onSave: (data: Omit<Product, "id" | "createdAt" | "updatedAt">) => Promise<void>;
+  onSave: (data: ProductInput) => Promise<void>;
   initial?: Product | null;
 }
 
@@ -23,8 +21,8 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
     categoryId: 0,
     quantity: 0,
     minQuantity: 5,
-    unit: "pcs",
-    location: "",
+    unit: "pcs" as Unit,
+    locationId: null as number | null,
     notes: "",
   });
   const [categories, setCategories] = useState<Category[]>([]);
@@ -33,14 +31,6 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
   const [catLoading, setCatLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  // Existing areas/spots, offered as quick picks so the same shelf isn't spelled two ways
-  const { data: knownAreas = [] } = useQuery({
-    queryKey: ["products-all"],
-    queryFn: () => productsApi.listAll(),
-    select: (res) => groupByLocation(res.data),
-    enabled: open,
-  });
 
   const fetchCategories = () => categoriesApi.list().then((r) => setCategories(r.data));
 
@@ -56,7 +46,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
         quantity: initial.quantity,
         minQuantity: initial.minQuantity,
         unit: initial.unit,
-        location: initial.location,
+        locationId: initial.locationId,
         notes: initial.notes ?? "",
       });
     } else {
@@ -66,7 +56,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
         quantity: 0,
         minQuantity: 5,
         unit: "pcs",
-        location: "",
+        locationId: null,
         notes: "",
       });
     }
@@ -108,7 +98,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.location.trim()) {
+    if (!form.name.trim() || form.locationId === null) {
       setError(t.nameLocationRequired);
       return;
     }
@@ -122,14 +112,12 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
       await onSave({
         name: form.name,
         categoryId: form.categoryId,
-        category: categories.find((c) => c.id === form.categoryId)?.name ?? "",
         quantity: form.quantity,
         minQuantity: form.minQuantity,
         unit: form.unit,
-        location: form.location,
+        locationId: form.locationId,
         notes: form.notes || null,
-        pinned: false,
-      } as Omit<Product, "id" | "createdAt" | "updatedAt">);
+      });
       onClose();
     } catch {
       setError(t.failedSave);
@@ -160,12 +148,7 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
           </div>
 
           <div className="col-span-2">
-            <LocationPicker
-              key={`${open}|${initial?.id ?? "new"}`}
-              initialValue={initial?.location ?? ""}
-              areas={knownAreas}
-              onChange={(loc) => set("location", loc)}
-            />
+            <LocationPicker value={form.locationId} onChange={(id) => setForm((f) => ({ ...f, locationId: id }))} />
           </div>
 
           <div>
@@ -226,9 +209,11 @@ export default function ProductModal({ open, onClose, onSave, initial }: Props) 
 
           <div>
             <label className="label">{t.unit}</label>
-            <select className="input" value={form.unit} onChange={(e) => set("unit", e.target.value)}>
+            <select className="input" value={form.unit} onChange={(e) => set("unit", e.target.value as Unit)}>
               {UNITS.map((u) => (
-                <option key={u}>{u}</option>
+                <option key={u} value={u}>
+                  {unitLabel(t, u)}
+                </option>
               ))}
             </select>
           </div>

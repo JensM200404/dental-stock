@@ -4,6 +4,7 @@ import { db } from "../db/index.js";
 import { stockMovements, products } from "../db/schema.js";
 import { logger } from "../logger.js";
 import { AuthRequest } from "../middleware/auth.js";
+import { locationSelect, joinLocation, toLocationNames } from "../locationNames.js";
 
 const router = Router();
 
@@ -20,7 +21,7 @@ router.get("/mine", async (req: AuthRequest, res: Response) => {
       .from(stockMovements)
       .where(eq(stockMovements.userId, req.userId!));
 
-    const rows = await db
+    const query = db
       .select({
         id: stockMovements.id,
         type: stockMovements.type,
@@ -30,14 +31,17 @@ router.get("/mine", async (req: AuthRequest, res: Response) => {
         productId: stockMovements.productId,
         productName: products.name,
         productUnit: products.unit,
-        productLocation: products.location,
+        ...locationSelect,
       })
       .from(stockMovements)
-      .innerJoin(products, eq(stockMovements.productId, products.id))
-      .where(eq(stockMovements.userId, req.userId!))
-      .orderBy(desc(stockMovements.createdAt))
-      .limit(limit)
-      .offset(offset);
+      .innerJoin(products, eq(stockMovements.productId, products.id));
+    const rows = (
+      await joinLocation(query, products.locationId)
+        .where(eq(stockMovements.userId, req.userId!))
+        .orderBy(desc(stockMovements.createdAt))
+        .limit(limit)
+        .offset(offset)
+    ).map(toLocationNames);
 
     logger.info(`Found ${rows.length} movements`, { userId: req.userId });
     res.json({

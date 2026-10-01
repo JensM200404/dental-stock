@@ -15,6 +15,34 @@
       "when": 1780408846237,
       "tag": "0001_outstanding_puff_adder",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1790874848153,
+      "tag": "0002_locations_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1790874864832,
+      "tag": "0003_drop_location_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1790876811585,
+      "tag": "0004_unit_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1790877284405,
+      "tag": "0005_fix_indexes_and_fks",
+      "breakpoints": true
     }
   ]
 }

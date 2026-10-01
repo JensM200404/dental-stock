@@ -8,10 +8,24 @@ import {
   pgEnum,
   index,
   primaryKey,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const movementTypeEnum = pgEnum("movement_type", ["restock", "use", "adjustment"]);
 export const userRoleEnum = pgEnum("user_role", ["admin", "user"]);
+// Stored as a key; the UI translates it (client/src/units.ts + i18n/translations.ts).
+// Adding a unit = add it here, run `npm run generate` + `npm run migrate`, then add it
+// to UNITS and its labels in both languages on the client.
+export const productUnitEnum = pgEnum("product_unit", [
+  "pcs",
+  "boxes",
+  "packs",
+  "bottles",
+  "tubes",
+  "rolls",
+  "pairs",
+  "sets",
+]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -31,20 +45,59 @@ export const categories = pgTable("categories", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const products = pgTable("products", {
-  id: serial("id").primaryKey(),
-  name: varchar("name", { length: 255 }).notNull(),
-  categoryId: integer("category_id")
-    .notNull()
-    .references(() => categories.id, { onDelete: "restrict" }),
-  quantity: integer("quantity").notNull().default(0),
-  minQuantity: integer("min_quantity").notNull().default(5),
-  unit: varchar("unit", { length: 50 }).notNull().default("pcs"),
-  location: varchar("location", { length: 255 }).notNull(),
-  notes: text("notes"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+/**
+ * Storage locations, two levels deep:
+ *   area  (parentId = null)  — e.g. "Cabinet A" / "Kast A", "Fridge" / "Koelkast"
+ *   spot  (parentId = area)  — e.g. "Shelf 2" / "Plank 2", "Drawer 1" / "Lade 1"
+ *
+ * Every location carries a name per UI language, so the same shelf reads
+ * "Cabinet A › Shelf 2" in English and "Kast A › Plank 2" in Dutch.
+ * The two-level limit and name uniqueness within a parent are enforced by the
+ * API (routes/locations.ts), not the database. See docs/LOCATIONS.md.
+ */
+export const locations = pgTable(
+  "locations",
+  {
+    id: serial("id").primaryKey(),
+    parentId: integer("parent_id").references((): AnyPgColumn => locations.id, {
+      onDelete: "restrict", // an area can't be deleted while it still has spots
+    }),
+    nameEn: varchar("name_en", { length: 100 }).notNull(),
+    nameNl: varchar("name_nl", { length: 100 }).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    parentIdx: index("idx_locations_parent_id").on(t.parentId),
+  })
+);
+
+export const products = pgTable(
+  "products",
+  {
+    id: serial("id").primaryKey(),
+    name: varchar("name", { length: 255 }).notNull(),
+    categoryId: integer("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "restrict" }),
+    quantity: integer("quantity").notNull().default(0),
+    minQuantity: integer("min_quantity").notNull().default(5),
+    unit: productUnitEnum("unit").notNull().default("pcs"),
+    // Either an area or a spot. A product stored "somewhere in Cabinet A" points at the area.
+    // Replaces the old free-text `location` column (see drizzle/0002 + 0003).
+    locationId: integer("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    // Postgres doesn't index foreign keys on its own; these back the category/location
+    // filters and the RESTRICT checks when a category or location is deleted.
+    categoryIdx: index("idx_products_category_id").on(t.categoryId),
+    locationIdx: index("idx_products_location_id").on(t.locationId),
+  })
+);
 
 export const userPins = pgTable(
   "user_pins",
@@ -87,6 +140,8 @@ export type Category = typeof categories.$inferSelect;
 export type NewCategory = typeof categories.$inferInsert;
 export type Product = typeof products.$inferSelect;
 export type NewProduct = typeof products.$inferInsert;
+export type Location = typeof locations.$inferSelect;
+export type NewLocation = typeof locations.$inferInsert;
 export type UserPin = typeof userPins.$inferSelect;
 export type StockMovement = typeof stockMovements.$inferSelect;
 export type NewStockMovement = typeof stockMovements.$inferInsert;

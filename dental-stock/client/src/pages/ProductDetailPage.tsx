@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { productsApi, type Product } from "../api";
+import { productsApi, type Product, type ProductInput } from "../api";
 import { useLang } from "../i18n/LangContext";
 import { ArrowLeft, MapPin, Pencil, Trash2, Plus, Minus, RefreshCw, Pin, User, ChevronRight } from "lucide-react";
 import ProductModal from "../components/ProductModal";
@@ -11,7 +11,8 @@ import AdjustModal from "../components/AdjustModal";
 import Pagination from "../components/Pagination";
 import LocationTag from "../components/LocationTag";
 import StockBadge from "../components/StockBadge";
-import { parseLocation, sameArea, sameLocation } from "../location";
+import { areaName, spotName } from "../location";
+import { unitLabel } from "../units";
 
 function formatDate(iso: string, locale: string) {
   return new Date(iso).toLocaleString(locale, {
@@ -26,7 +27,7 @@ function formatDate(iso: string, locale: string) {
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [movPage, setMovPage] = useState(1);
@@ -57,9 +58,10 @@ export default function ProductDetailPage() {
     queryClient.invalidateQueries({ queryKey: ["products-all"] });
   };
 
-  const handleUpdate = async (data: Omit<Product, "id" | "createdAt" | "updatedAt">) => {
+  const handleUpdate = async (data: ProductInput) => {
     await productsApi.update(parseInt(id!), data);
     invalidateAll();
+    queryClient.invalidateQueries({ queryKey: ["locations"] });
     toast.success(t.toastProductUpdated);
   };
 
@@ -88,6 +90,7 @@ export default function ProductDetailPage() {
       await productsApi.delete(parseInt(id!));
       queryClient.invalidateQueries({ queryKey: ["products"] });
       queryClient.invalidateQueries({ queryKey: ["products-all"] });
+      queryClient.invalidateQueries({ queryKey: ["locations"] });
       toast.success(t.toastProductDeleted);
       navigate("/inventory");
     } catch {
@@ -115,12 +118,9 @@ export default function ProductDetailPage() {
   const isLow = product.quantity <= product.minQuantity;
   const fillPct = Math.min(100, (product.quantity / Math.max(product.minQuantity * 2, 1)) * 100);
 
-  const { area } = parseLocation(product.location);
   const others = allProducts.filter((p) => p.id !== product.id);
-  const sameSpot = others.filter((p) => sameLocation(p.location, product.location));
-  const sameAreaOther = others.filter(
-    (p) => sameArea(p.location, product.location) && !sameLocation(p.location, product.location)
-  );
+  const sameSpot = others.filter((p) => p.locationId === product.locationId);
+  const sameAreaOther = others.filter((p) => p.areaId === product.areaId && p.locationId !== product.locationId);
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -145,7 +145,7 @@ export default function ProductDetailPage() {
           </div>
           <div className="min-w-0 reveal" style={{ ["--d" as any]: "220ms" }}>
             <p className="panel-title !text-jade-700 mb-1">{t.findItAt}</p>
-            <LocationTag location={product.location} size="lg" />
+            <LocationTag loc={product} size="lg" />
           </div>
         </div>
 
@@ -199,10 +199,10 @@ export default function ProductDetailPage() {
               <span className={`font-display text-5xl font-semibold tnum ${isLow ? "text-coral-500" : "text-ink"}`}>
                 {product.quantity}
               </span>
-              <span className="text-sand-400 mb-1.5">{product.unit}</span>
+              <span className="text-sand-400 mb-1.5">{unitLabel(t, product.unit, product.quantity)}</span>
             </div>
             <p className="text-xs text-sand-500 mt-1.5">
-              {t.minThresholdLabel(product.minQuantity, product.unit)}
+              {t.minThresholdLabel(product.minQuantity, unitLabel(t, product.unit, product.minQuantity))}
             </p>
             {isLow && (
               <p className="text-xs text-coral-600 mt-1 font-semibold">
@@ -246,7 +246,7 @@ export default function ProductDetailPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-ink">
-                        {config.label} <span className="tnum">{m.quantity}</span> {product.unit}
+                        {config.label} <span className="tnum">{m.quantity}</span> {unitLabel(t, product.unit, m.quantity)}
                         {userName && (
                           <span className="text-sand-400 font-normal ml-1.5 inline-flex items-center gap-1">
                             <User size={11} /> {t.byUser} {userName}
@@ -278,7 +278,7 @@ export default function ProductDetailPage() {
       <aside className="col-span-2 space-y-6">
         <NearbyList title={t.alsoHere} items={sameSpot} empty={t.nothingElseHere} delay={140} />
         {sameAreaOther.length > 0 && (
-          <NearbyList title={t.elsewhereInArea(area)} items={sameAreaOther} showSpot delay={200} />
+          <NearbyList title={t.elsewhereInArea(areaName(product, lang))} items={sameAreaOther} showSpot delay={200} />
         )}
       </aside>
       </div>
@@ -311,6 +311,8 @@ function NearbyList({
   showSpot?: boolean;
   delay: number;
 }) {
+  const { t, lang } = useLang();
+  const noSpotLabel = t.noSpot;
   return (
     <div className="card overflow-hidden reveal" style={{ ["--d" as any]: `${delay}ms` }}>
       <div className="px-5 py-3.5 border-b border-sand-200/70 flex items-center gap-2">
@@ -336,13 +338,13 @@ function NearbyList({
                   </p>
                   {showSpot && (
                     <p className="text-xs text-jade-700 font-semibold truncate">
-                      {parseLocation(p.location).spot ?? ""}
+                      {spotName(p, lang) ?? noSpotLabel}
                     </p>
                   )}
                 </div>
                 <StockBadge product={p} />
                 <span className="text-xs text-sand-500 tnum flex-shrink-0">
-                  {p.quantity} {p.unit}
+                  {p.quantity} {unitLabel(t, p.unit, p.quantity)}
                 </span>
                 <ChevronRight size={14} className="text-sand-300 group-hover:text-jade-500 transition-colors" />
               </Link>

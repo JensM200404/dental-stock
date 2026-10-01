@@ -98,16 +98,16 @@ export function StockRing({ ok, low, out }: { ok: number; low: number; out: numb
 }
 
 /* ---------- Status per storage area (stacked horizontal bars) ---------- */
-export function AreaStatusBars({ areas, onSelect }: { areas: AreaGroup[]; onSelect?: (area: string) => void }) {
+export function AreaStatusBars({ areas, onSelect }: { areas: AreaGroup[]; onSelect?: (areaId: number) => void }) {
   const { t } = useLang();
-  const [hover, setHover] = useState<string | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...areas.map((a) => a.count));
 
   const rows = areas.map((a) => {
     const products = a.spots.flatMap((s) => s.products);
     const counts = { ok: 0, low: 0, out: 0 };
     for (const p of products) counts[stockState(p)]++;
-    return { area: a.area, total: a.count, counts };
+    return { areaId: a.areaId, area: a.area, total: a.count, counts };
   });
 
   return (
@@ -124,15 +124,15 @@ export function AreaStatusBars({ areas, onSelect }: { areas: AreaGroup[]; onSele
 
       <ul className="space-y-1">
         {rows.map((r, i) => {
-          const active = hover === r.area;
+          const active = hover === r.areaId;
           return (
-            <li key={r.area} className="relative">
+            <li key={r.areaId} className="relative">
               <button
                 type="button"
-                onClick={() => onSelect?.(r.area)}
-                onMouseEnter={() => setHover(r.area)}
+                onClick={() => onSelect?.(r.areaId)}
+                onMouseEnter={() => setHover(r.areaId)}
                 onMouseLeave={() => setHover(null)}
-                onFocus={() => setHover(r.area)}
+                onFocus={() => setHover(r.areaId)}
                 onBlur={() => setHover(null)}
                 className={`w-full grid grid-cols-[8.5rem_1fr_2rem] items-center gap-3 py-1.5 px-2 -mx-2 rounded-lg text-left transition-colors ${
                   active ? "bg-sand-100/70" : ""

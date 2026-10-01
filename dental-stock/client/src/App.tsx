@@ -9,6 +9,7 @@ import InventoryPage from "./pages/InventoryPage";
 import ProductDetailPage from "./pages/ProductDetailPage";
 import ProfilePage from "./pages/ProfilePage";
 import AdminUsersPage from "./pages/AdminUsersPage";
+import LocationsPage from "./pages/LocationsPage";
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -26,6 +27,14 @@ function ProtectedRoutes() {
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/inventory/:id" element={<ProductDetailPage />} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route
+          path="/admin/locations"
+          element={
+            <AdminRoute>
+              <LocationsPage />
+            </AdminRoute>
+          }
+        />
         <Route
           path="/admin/users"
           element={

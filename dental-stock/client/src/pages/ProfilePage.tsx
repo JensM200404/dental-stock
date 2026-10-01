@@ -8,6 +8,7 @@ import { User, Mail, Phone, Shield, Plus, Minus, RefreshCw, Pencil, Lock, Calend
 import Pagination from "../components/Pagination";
 import PasswordInput from "../components/PasswordInput";
 import LocationTag from "../components/LocationTag";
+import { unitLabel } from "../units";
 import { Link } from "react-router-dom";
 
 function formatDate(iso: string, locale: string) {
@@ -278,13 +279,13 @@ export default function ProfilePage() {
                     </div>
                     <Link to={`/inventory/${m.productId}`} className="flex-1 min-w-0 group">
                       <p className="text-sm font-semibold text-ink">
-                        {config.label} <span className="tnum">{m.quantity}</span> {m.productUnit} —{" "}
+                        {config.label} <span className="tnum">{m.quantity}</span> {unitLabel(t, m.productUnit, m.quantity)} —{" "}
                         <span className="text-sand-500 font-normal group-hover:text-jade-700 transition-colors">
                           {m.productName}
                         </span>
                       </p>
                       <div className="flex items-center gap-2 mt-1 min-w-0">
-                        <LocationTag location={m.productLocation} size="sm" />
+                        <LocationTag loc={m} size="sm" />
                         {m.note && <span className="text-xs text-sand-400 truncate">{m.note}</span>}
                       </div>
                     </Link>

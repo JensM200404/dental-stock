@@ -3,6 +3,7 @@ import { Plus, Minus, SlidersHorizontal } from "lucide-react";
 import { type Product } from "../api";
 import { useLang } from "../i18n/LangContext";
 import Modal from "./Modal";
+import { unitLabel } from "../units";
 
 interface Props {
   open: boolean;
@@ -23,6 +24,11 @@ export default function AdjustModal({ open, product, onClose, onAdjust }: Props)
     e.preventDefault();
     if (quantity <= 0) {
       setError(t.quantityError);
+      return;
+    }
+    // The server checks this too, but its message is English-only
+    if (product && type === "use" && quantity > product.quantity) {
+      setError(t.notEnoughStock(quantity, product.quantity, unitLabel(t, product.unit, product.quantity)));
       return;
     }
     setLoading(true);
@@ -59,7 +65,7 @@ export default function AdjustModal({ open, product, onClose, onAdjust }: Props)
           </div>
           <div className="text-right flex-shrink-0">
             <span className="font-display text-2xl font-semibold text-ink tnum">{product.quantity}</span>
-            <span className="text-xs text-sand-400 ml-1">{product.unit}</span>
+            <span className="text-xs text-sand-400 ml-1">{unitLabel(t, product.unit, product.quantity)}</span>
           </div>
         </div>
 
@@ -120,7 +126,7 @@ export default function AdjustModal({ open, product, onClose, onAdjust }: Props)
           <p className="text-xs text-sand-500 mt-2 text-center">
             {t.newTotal}:{" "}
             <span className={`font-semibold tnum ${projected < 0 ? "text-coral-600" : "text-ink"}`}>
-              {projected} {product.unit}
+              {projected} {unitLabel(t, product.unit, projected)}
             </span>
           </p>
         </div>

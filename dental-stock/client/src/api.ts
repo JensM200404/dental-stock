@@ -1,4 +1,5 @@
 import axios from "axios";
+import type { Unit } from "./units";
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? "http://localhost:3001/api",
@@ -44,15 +45,30 @@ export interface User {
   updatedAt: string;
 }
 
-export interface Product {
+/**
+ * Where a product lives, flattened by the server (see server/src/locationNames.ts).
+ * A product stored directly in an area has spotId/spotName* = null.
+ * Pick the display language with the helpers in src/location.ts.
+ */
+export interface LocationNames {
+  areaId: number;
+  areaNameEn: string;
+  areaNameNl: string;
+  spotId: number | null;
+  spotNameEn: string | null;
+  spotNameNl: string | null;
+}
+
+export interface Product extends LocationNames {
   id: number;
   name: string;
   category: string;
   categoryId: number;
   quantity: number;
   minQuantity: number;
-  unit: string;
-  location: string;
+  unit: Unit;
+  /** the area or spot this product is stored in */
+  locationId: number;
   notes: string | null;
   pinned: boolean;
   createdAt: string;
@@ -71,12 +87,28 @@ export interface StockMovement {
   userLastName?: string | null;
 }
 
-export interface MyMovement {
+/** Fields sent when creating/updating a product. */
+export type ProductInput = Pick<
+  Product,
+  "name" | "categoryId" | "quantity" | "minQuantity" | "unit" | "locationId" | "notes"
+>;
+
+/** A node from GET /api/locations: an area (parentId null) with its spots as children. */
+export interface LocationNode {
+  id: number;
+  parentId: number | null;
+  nameEn: string;
+  nameNl: string;
+  /** products stored directly here, not counting children */
+  productCount: number;
+  children: LocationNode[];
+}
+
+export interface MyMovement extends LocationNames {
   id: number;
   productId: number;
   productName: string;
-  productUnit: string;
-  productLocation: string;
+  productUnit: Unit;
   type: "restock" | "use" | "adjustment";
   quantity: number;
   note: string | null;
@@ -108,9 +140,8 @@ export const productsApi = {
     api.get<{ product: Product; movements: StockMovement[]; movementsPagination: Pagination }>(
       `/products/${id}?page=${page}`
     ),
-  create: (data: Omit<Product, "id" | "createdAt" | "updatedAt">) =>
-    api.post<Product>("/products", data),
-  update: (id: number, data: Partial<Product>) => api.put<Product>(`/products/${id}`, data),
+  create: (data: ProductInput) => api.post<Product>("/products", data),
+  update: (id: number, data: Partial<ProductInput>) => api.put<Product>(`/products/${id}`, data),
   delete: (id: number) => api.delete(`/products/${id}`),
   pin: (id: number) => api.patch<{ pinned: boolean }>(`/products/${id}/pin`, {}),
   adjust: (
@@ -123,6 +154,16 @@ export const categoriesApi = {
   list: () => api.get<Category[]>("/categories"),
   create: (name: string) => api.post<Category>("/categories", { name }),
   delete: (id: number) => api.delete(`/categories/${id}`),
+};
+
+export const locationsApi = {
+  list: () => api.get<LocationNode[]>("/locations"),
+  // admin only
+  create: (data: { nameEn: string; nameNl?: string; parentId?: number | null }) =>
+    api.post<LocationNode>("/locations", data),
+  update: (id: number, data: { nameEn: string; nameNl?: string }) =>
+    api.put<LocationNode>(`/locations/${id}`, data),
+  delete: (id: number) => api.delete(`/locations/${id}`),
 };
 
 export const movementsApi = {

@@ -27,6 +27,8 @@ dental-stock/
 ├── client/                        # React frontend (Vite, port 5173)
 │   └── src/
 │       ├── api.ts                 # All API calls (axios, withCredentials)
+│       ├── location.ts            # Location helpers: names per language, grouping, search
+│       ├── hooks.ts               # useCountUp, useLocationTree
 │       ├── AuthContext.tsx        # Auth state (login, logout)
 │       ├── App.tsx                # Routes + providers
 │       ├── main.tsx               # Entry point, TanStack Query setup
@@ -35,6 +37,10 @@ dental-stock/
 │       │   ├── Pagination.tsx     # Shared pagination component
 │       │   ├── ProductModal.tsx   # Add/edit product form
 │       │   ├── AdjustModal.tsx    # Stock adjustment form
+│       │   ├── LocationPicker.tsx # Area → spot picker in the product form
+│       │   ├── LocationTag.tsx    # "Area › Spot" chip / hero
+│       │   ├── StockBadge.tsx     # ok / low / out badge
+│       │   ├── StockCharts.tsx    # Status ring + per-area status bars
 │       │   ├── ConfirmDialog.tsx  # Confirmation modal
 │       │   ├── PasswordInput.tsx  # Password field with show/hide toggle
 │       │   └── Toast.tsx          # Toast notification system
@@ -44,7 +50,8 @@ dental-stock/
 │       │   ├── ProductDetailPage.tsx
 │       │   ├── ProfilePage.tsx
 │       │   ├── LoginPage.tsx
-│       │   └── AdminUsersPage.tsx
+│       │   ├── AdminUsersPage.tsx
+│       │   └── LocationsPage.tsx  # Admin: manage storage locations (EN + NL)
 │       └── i18n/
 │           ├── translations.ts    # All EN/NL strings
 │           └── LangContext.tsx    # Language state + hook
@@ -55,7 +62,8 @@ dental-stock/
 │   │   ├── index.ts               # Server entry, middleware, route registration
 │   │   ├── logger.ts              # Colored terminal logger
 │   │   ├── email.ts               # Resend email service (EN + NL)
-│   │   ├── seed.ts                # Database seeder (20 demo products)
+│   │   ├── seed.ts                # Database seeder (locations + 20 demo products)
+│   │   ├── locationNames.ts       # Joins + flattens location names onto product rows
 │   │   ├── db/
 │   │   │   ├── schema.ts          # Drizzle table definitions
 │   │   │   └── index.ts           # DB connection
@@ -67,10 +75,13 @@ dental-stock/
 │   │       ├── products.ts        # CRUD + stock adjust + pin
 │   │       ├── categories.ts      # Category management
 │   │       ├── movements.ts       # Personal movement history
+│   │       ├── locations.ts       # Storage locations (areas/spots, EN + NL)
 │   │       └── admin.ts           # User management (admin only)
 │   ├── drizzle.config.ts
 │   └── .env.example
 │
+├── docs/
+│   └── LOCATIONS.md               # How storage locations work (read before touching them)
 ├── Dockerfile.server
 ├── Dockerfile.client
 ├── nginx-client.conf
@@ -181,6 +192,8 @@ npm run migrate    # applies it to the database
 
 Commit the `drizzle/` folder — it is the source of truth for schema history.
 
+> **Upgrading an existing database to storage locations:** migrations `0002` + `0003` convert the old free-text `location` column into the `locations` table and drop the text column. Take a backup first, run `npm run migrate`, then translate the new locations on the **Locations** page. Details and rollback: [`docs/LOCATIONS.md`](dental-stock/docs/LOCATIONS.md#5-migration-from-the-old-text-column).
+
 ---
 
 ## Security
@@ -233,6 +246,19 @@ Page size is 15 rows. To change it, update two places that must match:
 
 ---
 
+## Units
+
+Product units (`pcs`, `boxes`, `packs`, `bottles`, `tubes`, `rolls`, `pairs`, `sets`) are stored as fixed keys in the `product_unit` Postgres enum, so the database rejects anything else. The UI translates them with singular/plural forms (EN: *1 box / 3 boxes*, NL: *1 doos / 3 dozen*).
+
+To add a unit:
+1. **Server** — add it to `productUnitEnum` in `server/src/db/schema.ts`, then `npm run generate` and `npm run migrate`
+2. **Client** — add it to `UNITS` in `client/src/units.ts` (must match the enum exactly)
+3. **Client** — add `[singular, plural]` labels under `units` for **both** languages in `client/src/i18n/translations.ts`
+
+Migration `0004` converted the old free-text column: values are lower-cased and trimmed; anything unrecognised becomes `pcs` with the original noted in the product's notes (`(unit was: …)`).
+
+---
+
 ## Authentication & Accounts
 
 - No public registration — only admins can create accounts via the Users page
@@ -245,13 +271,15 @@ Page size is 15 rows. To change it, update two places that must match:
 
 ## Features
 
+- **Location-first UI** — the app is built around *where* things are: search shows the cabinet/shelf first, inventory groups by location, product pages lead with the location and what else is stored there
+- **Storage locations** — areas (cabinets, fridge, rooms) and spots (shelves, drawers) in their own table, named in English **and** Dutch; managed by admins on the Locations page. See [`docs/LOCATIONS.md`](dental-stock/docs/LOCATIONS.md)
 - **Inventory management** — add, edit, delete products with category, location, unit, min. threshold
 - **Stock adjustments** — use/restock/adjust with note, logged with timestamp and user name
 - **Per-user pinning** — each user pins their own products; pins are not shared between users
 - **Low stock alerts** — dashboard highlights items below minimum threshold
-- **Stock status chart** — donut chart on dashboard (ok / low / out of stock)
+- **Stock status charts** — donut chart (ok / low / out) and per-storage-area status bars on the Find page
 - **Export to Excel** — full inventory as `.xlsx` with translated headers
-- **Global search** — instant search across all products from the dashboard
+- **Global search** — instant search by product, category or location (in either language) from the Find page
 - **Multi-language** — English and Dutch; preference saved per browser; emails sent in user's language
 - **Admin panel** — create/delete users, promote/demote to admin
 - **Profile page** — edit name/phone, change password, personal movement history
@@ -259,7 +287,7 @@ Page size is 15 rows. To change it, update two places that must match:
 - **Toast notifications** — success/error feedback for all actions, fully translated
 - **Confirm dialogs** — styled confirmation modals for all destructive actions
 - **Pagination** — all tables paginate at 15 rows using TanStack Query
-- **Request logging** — every API request logged 3× (received → action → result)
+- **Request logging** — every API request logged on arrival and on completion
 - **Docker support** — single command to run everything
 
 ---

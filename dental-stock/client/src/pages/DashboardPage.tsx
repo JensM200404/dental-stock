@@ -18,8 +18,9 @@ import {
 import Pagination from "../components/Pagination";
 import LocationTag from "../components/LocationTag";
 import StockBadge from "../components/StockBadge";
-import { groupByLocation, matchesSearch, parseLocation, stockState } from "../location";
-import { useCountUp } from "../hooks";
+import { areaName, groupByLocation, matchesSearch, nodeName, spotName, stockState } from "../location";
+import { useCountUp, useLocationTree } from "../hooks";
+import { unitLabel } from "../units";
 import { StockRing, AreaStatusBars } from "../components/StockCharts";
 
 const PAGE_SIZE = 8;
@@ -59,7 +60,9 @@ function StatChip({
 
 /* ---------- Search result: location is the headline ---------- */
 function ResultCard({ product, active, onOpen }: { product: Product; active: boolean; onOpen: () => void }) {
-  const { area, spot } = parseLocation(product.location);
+  const { t, lang } = useLang();
+  const area = areaName(product, lang);
+  const spot = spotName(product, lang);
   const state = stockState(product);
   return (
     <button
@@ -88,7 +91,7 @@ function ResultCard({ product, active, onOpen }: { product: Product; active: boo
           </div>
         </div>
         <p className={`text-sm font-semibold tnum flex-shrink-0 ${state === "ok" ? "text-ink" : "text-coral-500"}`}>
-          {product.quantity} <span className="font-normal text-sand-400 text-xs">{product.unit}</span>
+          {product.quantity} <span className="font-normal text-sand-400 text-xs">{unitLabel(t, product.unit, product.quantity)}</span>
         </p>
         <ChevronRight size={16} className="text-sand-300 group-hover:text-jade-500 group-hover:translate-x-0.5 transition-all" />
       </div>
@@ -97,9 +100,10 @@ function ResultCard({ product, active, onOpen }: { product: Product; active: boo
 }
 
 export default function DashboardPage() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { tree } = useLocationTree();
   const [search, setSearch] = useState("");
   const [lowStockPage, setLowStockPage] = useState(1);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -130,7 +134,9 @@ export default function DashboardPage() {
   const outOfStock = products.filter((p) => stockState(p) === "out");
   const allLow = products.filter((p) => stockState(p) !== "ok");
   const pinned = products.filter((p) => p.pinned);
-  const areas = groupByLocation(products);
+  const areas = groupByLocation(products, lang);
+  // Storage map comes from the locations table, so empty shelves show up too
+  const lowByArea = new Map(areas.map((a) => [a.areaId, a.lowCount]));
   const lowStockTotalPages = Math.ceil(allLow.length / PAGE_SIZE);
   const lowStockPaged = allLow.slice((lowStockPage - 1) * PAGE_SIZE, lowStockPage * PAGE_SIZE);
 
@@ -237,7 +243,7 @@ export default function DashboardPage() {
               <p className="panel-title mb-3">{t.stockByArea}</p>
               <AreaStatusBars
                 areas={areas}
-                onSelect={(area) => navigate(`/inventory?area=${encodeURIComponent(area)}`)}
+                onSelect={(areaId) => navigate(`/inventory?area=${areaId}`)}
               />
             </div>
           </div>
@@ -267,11 +273,11 @@ export default function DashboardPage() {
                         <StockBadge product={p} />
                       </div>
                       <div className="mt-1.5">
-                        <LocationTag location={p.location} />
+                        <LocationTag loc={p} />
                       </div>
                     </div>
                     <span className="text-sm font-semibold tnum text-sand-500 flex-shrink-0">
-                      {p.quantity} {p.unit}
+                      {p.quantity} {unitLabel(t, p.unit, p.quantity)}
                     </span>
                     </Link>
                     <button
@@ -297,30 +303,44 @@ export default function DashboardPage() {
               <p className="text-xs text-sand-400">{t.storageMapHint}</p>
             </div>
             <div className="grid grid-cols-3 gap-4">
-              {areas.map((a, i) => (
-                <Link
-                  key={a.area}
-                  to={`/inventory?area=${encodeURIComponent(a.area)}`}
-                  className="area-tile group reveal"
-                  style={{ ["--d" as any]: `${220 + i * 45}ms` }}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-display text-lg font-semibold text-ink leading-tight group-hover:text-jade-700 transition-colors">
-                      {a.area}
-                    </p>
-                    {a.lowCount > 0 && <span className="badge-low flex-shrink-0">{t.lowCount(a.lowCount)}</span>}
-                  </div>
-                  <p className="text-xs text-sand-400 mt-0.5 tnum">{t.productsCount(a.count)}</p>
-                  <ul className="mt-3 space-y-1">
-                    {a.spots.map((s) => (
-                      <li key={s.spot ?? ""} className="flex items-center justify-between text-xs">
-                        <span className="text-sand-600 font-semibold truncate">{s.spot ?? t.noSpot}</span>
-                        <span className="text-sand-400 tnum">{s.products.length}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </Link>
-              ))}
+              {tree.map((a, i) => {
+                const lowCount = lowByArea.get(a.id) ?? 0;
+                const total = a.productCount + a.children.reduce((sum, c) => sum + c.productCount, 0);
+                return (
+                  <Link
+                    key={a.id}
+                    to={`/inventory?area=${a.id}`}
+                    className="area-tile group reveal"
+                    style={{ ["--d" as any]: `${220 + i * 45}ms` }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-display text-lg font-semibold text-ink leading-tight group-hover:text-jade-700 transition-colors">
+                        {nodeName(a, lang)}
+                      </p>
+                      {lowCount > 0 && <span className="badge-low flex-shrink-0">{t.lowCount(lowCount)}</span>}
+                    </div>
+                    <p className="text-xs text-sand-400 mt-0.5 tnum">{t.productsCount(total)}</p>
+                    <ul className="mt-3 space-y-1">
+                      {a.productCount > 0 && a.children.length > 0 && (
+                        <li className="flex items-center justify-between text-xs">
+                          <span className="text-sand-600 font-semibold truncate">{t.noSpot}</span>
+                          <span className="text-sand-400 tnum">{a.productCount}</span>
+                        </li>
+                      )}
+                      {a.children.map((s) => (
+                        <li key={s.id} className="flex items-center justify-between text-xs">
+                          <span
+                            className={`font-semibold truncate ${s.productCount ? "text-sand-600" : "text-sand-400 italic"}`}
+                          >
+                            {nodeName(s, lang)}
+                          </span>
+                          <span className="text-sand-400 tnum">{s.productCount}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Link>
+                );
+              })}
             </div>
           </section>
 
@@ -344,7 +364,7 @@ export default function DashboardPage() {
                       className="flex items-center gap-4 px-6 py-3 hover:bg-coral-50/40 transition-colors group"
                     >
                       <div className="w-52 flex-shrink-0">
-                        <LocationTag location={p.location} size="sm" />
+                        <LocationTag loc={p} size="sm" />
                       </div>
                       <div className="flex-1 min-w-0 flex items-center gap-2">
                         <span className="font-semibold text-sm text-ink truncate">{p.name}</span>
@@ -352,7 +372,7 @@ export default function DashboardPage() {
                       </div>
                       <div className="text-right">
                         <p className="text-sm font-semibold text-coral-500 tnum">
-                          {p.quantity} {p.unit}
+                          {p.quantity} {unitLabel(t, p.unit, p.quantity)}
                         </p>
                         <p className="text-xs text-sand-400 tnum">{t.minShort}: {p.minQuantity}</p>
                       </div>

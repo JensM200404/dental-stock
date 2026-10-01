@@ -9,6 +9,7 @@ import productsRouter from "./routes/products.js";
 import categoriesRouter from "./routes/categories.js";
 import movementsRouter from "./routes/movements.js";
 import adminRouter from "./routes/admin.js";
+import locationsRouter from "./routes/locations.js";
 import { authMiddleware, adminMiddleware } from "./middleware/auth.js";
 import { requestLogger } from "./middleware/requestLogger.js";
 import { logger } from "./logger.js";
@@ -45,6 +46,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/products", authMiddleware, productsRouter);
 app.use("/api/categories", authMiddleware, categoriesRouter);
 app.use("/api/movements", authMiddleware, movementsRouter);
+app.use("/api/locations", authMiddleware, locationsRouter);
 app.use("/api/admin", authMiddleware, adminMiddleware, adminRouter);
 
 app.get("/api/health", (_req, res) => {
