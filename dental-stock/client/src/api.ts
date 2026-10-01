@@ -2,7 +2,9 @@ import axios from "axios";
 import type { Unit } from "./units";
 
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? "http://localhost:3001/api",
+  // Same origin as the app: Caddy routes /api to the server in Docker, Vite's dev proxy
+  // does it locally (vite.config.ts). Override with VITE_API_URL only if the API lives elsewhere.
+  baseURL: import.meta.env.VITE_API_URL ?? "/api",
   withCredentials: true, // send cookies with every request
 });
 

@@ -17,6 +17,14 @@ import { logger } from "./logger.js";
 const app = express();
 const PORT = process.env.PORT ?? 3001;
 
+// Behind Caddy (Docker) the client IP arrives in X-Forwarded-For. TRUST_PROXY is the
+// number of proxies in front of us (1 = Caddy). Leave it unset when the server is
+// reached directly (local dev): trusting the header then would let anyone fake their
+// IP and dodge the login rate limit.
+if (process.env.TRUST_PROXY) {
+  app.set("trust proxy", Number(process.env.TRUST_PROXY));
+}
+
 app.use(helmet());
 
 // CORS must be before rate limiter so 429 responses include CORS headers

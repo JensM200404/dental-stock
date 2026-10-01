@@ -16,18 +16,20 @@ services:
     networks:
       - internal
 
+  # Not published: only reachable through Caddy at https://${DOMAIN}/api
   server:
     build:
       context: .
       dockerfile: Dockerfile.server
     restart: unless-stopped
-    ports:
-      - "3001:3001"
     environment:
       DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:5432/dental_stock
       JWT_SECRET: ${JWT_SECRET}
-      CLIENT_URL: ${CLIENT_URL}
+      CLIENT_URL: https://${DOMAIN:-localhost}
       PORT: 3001
+      # Exactly one proxy (Caddy) sits in front: trust its X-Forwarded-For so the
+      # login rate limit sees the real client IP instead of Caddy's.
+      TRUST_PROXY: 1
       RESEND_API_KEY: ${RESEND_API_KEY}
       EMAIL_FROM: ${EMAIL_FROM}
       NODE_ENV: production
@@ -42,20 +44,42 @@ services:
     networks:
       - internal
 
+  # Not published: only reachable through Caddy
   client:
     build:
       context: .
       dockerfile: Dockerfile.client
       args:
-        VITE_API_URL: ${VITE_API_URL}
+        # Same origin as the app, routed to the server by Caddy
+        VITE_API_URL: /api
+    restart: unless-stopped
+    networks:
+      - internal
+
+  # The only public entry point: HTTPS, security headers, routing. See Caddyfile.
+  caddy:
+    image: caddy:2-alpine
     restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates — keep this volume, or Caddy re-requests them
+      - caddy_config:/config
+    depends_on:
+      - server
+      - client
     networks:
       - internal
 
 volumes:
   postgres_data:
+  caddy_data:
+  caddy_config:
 
 networks:
   internal:

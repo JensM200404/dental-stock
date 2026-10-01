@@ -1,6 +1,8 @@
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+// Created on first use: the Resend constructor throws without an API key, which used to
+// crash the whole server at startup when RESEND_API_KEY was unset.
+let resend: Resend | null = null;
 
 type Lang = "en" | "nl";
 
@@ -44,6 +46,7 @@ export async function sendWelcomeEmail({
     return;
   }
 
+  resend ??= new Resend(process.env.RESEND_API_KEY);
   const appUrl = process.env.CLIENT_URL ?? "http://localhost";
   const c = copy[lang] ?? copy.en;
 

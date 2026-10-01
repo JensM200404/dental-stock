@@ -12,7 +12,7 @@ import {
 } from "../db/schema.js";
 import { locationSelect, joinLocation, toLocationNames } from "../locationNames.js";
 import { logger } from "../logger.js";
-import { AuthRequest } from "../middleware/auth.js";
+import { AuthRequest, adminMiddleware } from "../middleware/auth.js";
 
 const router = Router();
 
@@ -209,7 +209,10 @@ router.post("/", async (req: Request, res: Response) => {
 });
 
 // PUT /api/products/:id
-router.put("/:id", async (req: Request, res: Response) => {
+// PUT /api/products/:id
+// A changed `quantity` is recorded as an "adjustment" stock movement (same as
+// POST /:id/adjust with type "adjustment"), so stock never changes without a trace.
+router.put("/:id", async (req: AuthRequest, res: Response) => {
   try {
     const id = parseInt(req.params.id);
     const { name, categoryId, quantity, minQuantity, unit, locationId, notes } = req.body as {
@@ -229,21 +232,47 @@ router.put("/:id", async (req: Request, res: Response) => {
       res.status(400).json({ error: "Please choose a valid storage location." });
       return;
     }
+    if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 0)) {
+      res.status(400).json({ error: "Quantity must be a whole number of 0 or more." });
+      return;
+    }
     logger.info(`Updating product`, { id });
-    const [updated] = await db
-      .update(products)
-      .set({
-        name,
-        categoryId,
-        quantity,
-        minQuantity,
-        unit,
-        locationId,
-        notes,
-        updatedAt: new Date(),
-      })
-      .where(eq(products.id, id))
-      .returning();
+
+    const updated = await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ quantity: products.quantity })
+        .from(products)
+        .where(eq(products.id, id));
+      if (!current) return null;
+
+      const [row] = await tx
+        .update(products)
+        .set({
+          name,
+          categoryId,
+          quantity,
+          minQuantity,
+          unit,
+          locationId,
+          notes,
+          updatedAt: new Date(),
+        })
+        .where(eq(products.id, id))
+        .returning();
+
+      if (quantity !== undefined && quantity !== current.quantity) {
+        await tx.insert(stockMovements).values({
+          productId: id,
+          userId: req.userId ?? null,
+          type: "adjustment",
+          quantity, // for adjustments this is the new total, as in POST /:id/adjust
+          note: null,
+        });
+        logger.info("Stock change via product edit", { id, before: current.quantity, after: quantity });
+      }
+      return row;
+    });
+
     if (!updated) {
       res.status(404).json({ error: "Product not found" });
       return;
@@ -256,7 +285,8 @@ router.put("/:id", async (req: Request, res: Response) => {
   }
 });
 
-router.delete("/:id", async (req: Request, res: Response) => {
+// DELETE /api/products/:id — admin only: it also deletes the product's whole stock history
+router.delete("/:id", adminMiddleware, async (req: Request, res: Response) => {
   try {
     const id = parseInt(req.params.id);
     logger.info(`Deleting product`, { id });

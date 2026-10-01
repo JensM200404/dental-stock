@@ -134,25 +134,49 @@ Open `http://localhost:5173`. The first user account must be created by running 
 
 ## Docker Setup
 
-```bash
-cp .env.example .env
-# Fill in all values
-docker compose up --build -d
-
-# First time only
-docker compose exec server npm run migrate
-docker compose exec server npm run seed   # optional
+```
+internet ──https:443──▶ caddy ──/api/*──▶ server:3001   (not published)
+         (http:80 → redirect)  └─ else ─▶ client:80      (not published)
+                                          db:5432        (not published)
 ```
 
-App on `http://localhost`, API on `http://localhost:3001`.
+[Caddy](https://caddyserver.com) is the only public container: it terminates HTTPS, redirects HTTP, adds the security headers and routes `/api` to the server — see [`Caddyfile`](dental-stock/Caddyfile). The app and API share one origin, so the login cookie is `Secure; SameSite=Strict` and no CORS is involved.
+
+```bash
+cp .env.example .env
+# Fill in all values (DOMAIN=localhost for a local run)
+docker compose up --build -d
+
+# First time only (migrations run automatically when the server starts)
+docker compose exec server npm run seed   # optional demo data
+```
+
+With `DOMAIN=localhost` the app is on `https://localhost`; Caddy uses its own local certificate, so the browser warns once.
+
+### Going live on your domain
+1. Point the domain's DNS **A record** (and AAAA for IPv6) at the server's public IP
+2. Open ports **80** and **443** in the server's firewall (Let's Encrypt needs port 80 to verify the domain)
+3. Set `DOMAIN=voorraad.yourpractice.be` in `.env`
+4. `docker compose up -d` — Caddy requests and renews a Let's Encrypt certificate automatically
+
+Keep the `caddy_data` volume: it holds the certificates. Deleting it makes Caddy request new ones, and Let's Encrypt rate-limits repeated requests.
 
 ### Updating after code changes
 ```bash
 git pull
-docker compose up --build -d
-# If schema changed:
-docker compose exec server npm run migrate
+docker compose up --build -d   # migrations run on server start
 ```
+
+### Security headers (set by Caddy)
+| Header | Effect |
+|---|---|
+| `Strict-Transport-Security` | Browser uses HTTPS only (sent for real domains, not `localhost`) |
+| `Content-Security-Policy` | Scripts only from the app itself; styles/fonts also from Google Fonts; no framing, no plugins |
+| `X-Frame-Options: DENY` | Can't be embedded in another site (clickjacking) |
+| `X-Content-Type-Options: nosniff` | No MIME-type guessing |
+| `Referrer-Policy`, `Permissions-Policy` | Minimal referrer; camera, microphone, location, payment off |
+
+If you add a new external resource (another font host, an analytics script, an image CDN), add its host to the CSP in the `Caddyfile` or the browser will block it.
 
 ---
 
@@ -160,14 +184,14 @@ docker compose exec server npm run migrate
 
 ### Root `.env` — Docker
 ```env
+DOMAIN=localhost                 # your real domain once you have it
 DB_USER=dental
 DB_PASSWORD=your_strong_password
 JWT_SECRET=minimum_32_character_random_string
-CLIENT_URL=http://localhost
-VITE_API_URL=http://localhost:3001/api
-RESEND_API_KEY=re_xxxxxxxxxx
+RESEND_API_KEY=re_xxxxxxxxxx     # optional: without it, welcome emails are skipped
 EMAIL_FROM=noreply@yourdomain.com
 ```
+`CLIENT_URL`, `VITE_API_URL` and `TRUST_PROXY` are derived/set in `docker-compose.yaml`; you no longer need them in `.env`.
 
 ### `server/.env` — local dev
 ```env
@@ -200,10 +224,13 @@ Commit the `drizzle/` folder — it is the source of truth for schema history.
 
 ### Authentication
 - JWT tokens stored as **HttpOnly cookies** — not accessible by JavaScript, protected against XSS
-- Cookies are `SameSite=lax` for CSRF protection
+- Cookies are `SameSite=Strict` (app and API share one origin) for CSRF protection
 - Cookies are `Secure` in production (HTTPS only)
-- Tokens expire after 7 days
-- Logout calls the server to clear the cookie server-side
+- Tokens expire after 7 days, but can be **revoked** before that: each token carries the user's `token_version`, which the server checks (with the user's current role) on every request
+  - **Logout** bumps the version → signs the user out on **all** devices
+  - **Password change** bumps it → signs out every other device; the current one gets a fresh token
+  - A **deleted** user is locked out immediately; a **role change** applies on the next request
+- Request logs redact any body field whose name contains `pass`, `token` or `secret`
 
 ### Passwords
 - Hashed with **bcrypt** (cost factor 12)
@@ -227,12 +254,17 @@ Commit the `drizzle/` folder — it is the source of truth for schema history.
 
 ### Access control
 - All API routes (except login) require a valid JWT cookie
-- Admin routes additionally require `role === "admin"` in the token
+- Admin routes additionally require the user's **current** role (read from the database) to be `admin`
+- Only admins can delete products (that also deletes their stock history) and manage users and storage locations
+- Changing a product's quantity through the edit form is recorded as an *adjustment* stock movement, so stock never changes without a trace
 - No public registration — only admins can create accounts
 - CORS locked to `CLIENT_URL` environment variable
 
+### Deployment
+- HTTPS, HTTP→HTTPS redirect and security headers via Caddy (see [Docker Setup](#docker-setup)); only ports 80/443 are public
+- Express runs with `trust proxy` (`TRUST_PROXY=1`) behind Caddy so rate limiting sees real client IPs; leave it unset when the server is reached directly
+
 ### What to add before a public-facing deployment
-- HTTPS via Caddy or Let's Encrypt (see hosting section)
 - Consider moving user display data out of localStorage into a `/me` call on app load
 
 ---

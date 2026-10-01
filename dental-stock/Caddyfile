@@ -1,0 +1,40 @@
+# Caddy is the only container reachable from outside (ports 80 + 443).
+#   https://{DOMAIN}/api/*  → server:3001  (Express API)
+#   https://{DOMAIN}/*      → client:80    (nginx serving the built React app)
+#
+# HTTPS is automatic:
+#   DOMAIN=localhost             → Caddy's own local certificate (browser warns once)
+#   DOMAIN=voorraad.example.be   → free Let's Encrypt certificate, renewed by Caddy.
+#                                  Needs the domain's DNS pointing here and ports 80/443 open.
+# Plain http:// requests are redirected to https:// automatically.
+
+{$DOMAIN:localhost} {
+	encode zstd gzip
+
+	header {
+		# Don't let browsers guess content types
+		X-Content-Type-Options "nosniff"
+		# Never allow the app inside a frame on another site (clickjacking)
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		# Scripts only from this site. Styles also allow Google Fonts' stylesheet and inline
+		# style attributes (React components set some); fonts come from fonts.gstatic.com.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		# Hide the server software
+		-Server
+	}
+
+	# Tell browsers to use HTTPS only from now on — but not for localhost, where it would
+	# also force https:// onto other local dev servers (e.g. Vite on :5173).
+	@realDomain not host localhost 127.0.0.1
+	header @realDomain Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	handle /api/* {
+		reverse_proxy server:3001
+	}
+
+	handle {
+		reverse_proxy client:80
+	}
+}

@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { productsApi, type Product, type ProductInput } from "../api";
 import { useLang } from "../i18n/LangContext";
+import { useAuth } from "../AuthContext";
 import { ArrowLeft, MapPin, Pencil, Trash2, Plus, Minus, RefreshCw, Pin, User, ChevronRight } from "lucide-react";
 import ProductModal from "../components/ProductModal";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -28,6 +29,7 @@ export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t, lang } = useLang();
+  const { user } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [movPage, setMovPage] = useState(1);
@@ -176,9 +178,12 @@ export default function ProductDetailPage() {
             <button onClick={() => setEditOpen(true)} className="btn-ghost">
               <Pencil size={14} /> {t.edit}
             </button>
-            <button onClick={() => setConfirmOpen(true)} className="btn-danger">
-              <Trash2 size={14} /> {t.delete}
-            </button>
+            {/* Deleting also erases the stock history, so only admins can (enforced by the API too) */}
+            {user?.role === "admin" && (
+              <button onClick={() => setConfirmOpen(true)} className="btn-danger">
+                <Trash2 size={14} /> {t.delete}
+              </button>
+            )}
           </div>
         </div>
         {product.notes && (

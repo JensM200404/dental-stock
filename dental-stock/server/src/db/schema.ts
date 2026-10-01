@@ -35,6 +35,9 @@ export const users = pgTable("users", {
   phone: varchar("phone", { length: 50 }),
   passwordHash: varchar("password_hash", { length: 255 }).notNull(),
   role: userRoleEnum("role").notNull().default("user"),
+  // Embedded in every login token. Bumping it (logout, password change) revokes all of
+  // this user's existing tokens; see middleware/auth.ts.
+  tokenVersion: integer("token_version").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

@@ -43,6 +43,13 @@
       "when": 1790877284405,
       "tag": "0005_fix_indexes_and_fks",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1790877769810,
+      "tag": "0006_user_token_version",
+      "breakpoints": true
     }
   ]
 }

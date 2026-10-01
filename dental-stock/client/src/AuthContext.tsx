@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { authApi, type User } from "./api";
 
 interface AuthContextType {
@@ -18,6 +18,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const stored = localStorage.getItem("user");
     return stored ? JSON.parse(stored) : null;
   });
+
+  // The stored user is only a cache: re-read it from the server on load so a role change
+  // (or a revoked session, which the api.ts 401 handler turns into a redirect) shows at once.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    authApi
+      .me()
+      .then((res) => {
+        localStorage.setItem("user", JSON.stringify(res.data));
+        setUser(res.data);
+      })
+      .catch(() => {
+        /* 401 is handled globally in api.ts */
+      });
+  }, [isAuthenticated]);
 
   const login = async (email: string, password: string) => {
     const res = await authApi.login(email, password);

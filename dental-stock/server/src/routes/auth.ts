@@ -1,30 +1,24 @@
 import { Router, Request, Response } from "express";
-import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import { eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
 import { logger } from "../logger.js";
-import { authMiddleware, AuthRequest } from "../middleware/auth.js";
+import {
+  authMiddleware,
+  AuthRequest,
+  startSession,
+  clearSession,
+  readToken,
+  revokeSessions,
+} from "../middleware/auth.js";
 
 const router = Router();
 
 const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}$/;
-const isProduction = process.env.NODE_ENV === "production";
-
-const COOKIE_OPTIONS = {
-  httpOnly: true, // not readable by JavaScript
-  secure: isProduction, // HTTPS only in production
-  sameSite: "lax" as const, // CSRF protection
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in ms
-};
-
-function generateToken(userId: number, role: "admin" | "user") {
-  return jwt.sign({ userId, role }, process.env.JWT_SECRET!, { expiresIn: "7d" });
-}
-
+// Never send the hash or the session version to the client
 function sanitize(user: typeof users.$inferSelect) {
-  const { passwordHash: _, ...rest } = user;
+  const { passwordHash: _, tokenVersion: __, ...rest } = user;
   return rest;
 }
 
@@ -54,10 +48,7 @@ router.post("/login", async (req: Request, res: Response) => {
     }
 
     logger.info("Login successful", { id: user.id, email: user.email, role: user.role });
-    const token = generateToken(user.id, user.role);
-
-    // Set token as HttpOnly cookie
-    res.cookie("token", token, COOKIE_OPTIONS);
+    startSession(res, user); // HttpOnly cookie, see middleware/auth.ts
     res.json({ user: sanitize(user) });
   } catch (err) {
     logger.error("Login error", { error: String(err) });
@@ -65,9 +56,19 @@ router.post("/login", async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/auth/logout
-router.post("/logout", (_req: Request, res: Response) => {
-  res.clearCookie("token", { ...COOKIE_OPTIONS, maxAge: 0 });
+// POST /api/auth/logout — revokes the user's tokens on every device, then clears the cookie.
+// Works without a valid session too (it then only clears the cookie).
+router.post("/logout", async (req: Request, res: Response) => {
+  const payload = readToken(req);
+  if (payload) {
+    try {
+      await revokeSessions(payload.userId);
+      logger.info("Logged out (sessions revoked)", { id: payload.userId });
+    } catch (err) {
+      logger.error("Failed to revoke sessions on logout", { error: String(err) });
+    }
+  }
+  clearSession(res);
   res.json({ success: true });
 });
 
@@ -141,7 +142,10 @@ router.put("/me/password", authMiddleware, async (req: AuthRequest, res: Respons
       .update(users)
       .set({ passwordHash, updatedAt: new Date() })
       .where(eq(users.id, req.userId!));
-    logger.info("Password changed", { id: req.userId });
+    // Sign out every other device (e.g. a stolen session), but keep this one logged in
+    const tokenVersion = await revokeSessions(req.userId!);
+    startSession(res, { id: req.userId!, tokenVersion: tokenVersion! });
+    logger.info("Password changed (other sessions revoked)", { id: req.userId });
     res.json({ success: true });
   } catch (err) {
     logger.error("Change password error", { error: String(err) });

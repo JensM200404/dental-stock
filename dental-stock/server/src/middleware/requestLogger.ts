@@ -31,10 +31,20 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-// Strip sensitive fields from logged bodies
-function sanitizeBody(body: Record<string, unknown>) {
-  const sanitized = { ...body };
-  if ("password" in sanitized) sanitized.password = "[REDACTED]";
-  if ("token" in sanitized) sanitized.token = "[REDACTED]";
-  return sanitized;
+// Field names that must never reach the logs. Matched case-insensitively anywhere in
+// the key, so password, currentPassword, newPassword, token, apiSecret… are all caught.
+const SENSITIVE_KEY = /pass|token|secret/i;
+
+// Strip sensitive fields from logged bodies (recursively, in case of nested objects)
+export function sanitizeBody(body: unknown): unknown {
+  if (Array.isArray(body)) return body.map(sanitizeBody);
+  if (body && typeof body === "object") {
+    return Object.fromEntries(
+      Object.entries(body).map(([key, value]) => [
+        key,
+        SENSITIVE_KEY.test(key) ? "[REDACTED]" : sanitizeBody(value),
+      ])
+    );
+  }
+  return body;
 }
